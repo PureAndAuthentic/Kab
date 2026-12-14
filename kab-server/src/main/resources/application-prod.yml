@@ -25,7 +25,7 @@ springdoc:
 
 kab:
   jwt:
-    refresh-cookie-secure: true
-    refresh-cookie-same-site: Strict
+    refresh-cookie-secure: false
+    refresh-cookie-same-site: Lax
   seed-admin:
-    enabled: false
+    enabled: true

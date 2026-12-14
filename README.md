@@ -1,5 +1,7 @@
 # Kab
 
+项目平台演示网址：（仅测试：12.14-12.18）
+
 具身智能多模态数据标注平台。核心想解决两件事：标注数据版本可追溯，以及用消融实验量化数据质量对模型指标的实际贡献。
 
 ![status](https://img.shields.io/badge/status-demo%20%2F%203--hour%20timebox-yellow)

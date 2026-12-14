@@ -32,3 +32,6 @@ deploy/*.log
 *.njsproj
 *.sln
 *.sw?
+
+# ===== 临时文件 =====
+id_ed25519_temp_assist

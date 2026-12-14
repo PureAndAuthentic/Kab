@@ -52,7 +52,7 @@ function handleKeyUp(event: KeyboardEvent) {
         <p class="subtitle">登录以继续</p>
       </div>
 
-      <el-form :model="loginForm" @keyup.enter="handleKeyUp" class="login-form">
+      <el-form :model="loginForm" @keyup.enter="handleKeyUp" @submit.prevent="handleLogin" class="login-form">
         <el-form-item>
           <el-input
             v-model="loginForm.username"
@@ -71,7 +71,6 @@ function handleKeyUp(event: KeyboardEvent) {
             prefix-icon="Lock"
             :suffix-icon="passwordVisible ? 'View' : 'Hide'"
             @click:suffix="passwordVisible = !passwordVisible"
-            show-password
             @keyup.enter="handleKeyUp"
           />
         </el-form-item>
@@ -86,7 +85,7 @@ function handleKeyUp(event: KeyboardEvent) {
             :loading="loading"
             block
             size="large"
-            @click="handleLogin"
+            native-type="submit"
           >
             登录
           </el-button>

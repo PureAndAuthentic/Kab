@@ -1,0 +1,249 @@
+# Kab 生产环境 Docker Compose 配置
+# 绑定挂载 /data 目录，仅暴露 80/443（由 Nginx 终结），内部容器互访走 kab-network
+# 无 HTTPS：Nginx 监听 80，反代到 app:8080
+
+version: '3.8'
+
+name: kab-prod
+
+services:
+  # ==========================================================
+  # MySQL 8.0 — 权威数据存储
+  # 数据持久化：绑定挂载 /data/mysql
+  # ==========================================================
+  mysql:
+    image: mysql:8.0
+    container_name: kab-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-kab}
+      TZ: Asia/Shanghai
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --default-time-zone=UTC
+      - --max-connections=300
+      - --slow-query-log=1
+      - --long-query-time=2
+      - --skip-name-resolve=1
+      - --max-allowed-packet=64M
+    volumes:
+      - /data/mysql:/var/lib/mysql
+    networks:
+      - kab-network
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+    deploy:
+      resources:
+        limits:
+          cpus: '1.5'
+          memory: 3G
+        reservations:
+          cpus: '0.5'
+          memory: 1G
+
+  # ==========================================================
+  # Redis 7 — 抢单互斥锁 / 租约到期 ZSET / 池计数 / 看板缓存
+  # 数据持久化：绑定挂载 /data/redis，AOF + RDB 双开
+  # ==========================================================
+  redis:
+    image: redis:7
+    container_name: kab-redis
+    restart: unless-stopped
+    command: ["redis-server", "/usr/local/etc/redis/redis.conf", "--requirepass", "${REDIS_PASSWORD}"]
+    volumes:
+      - ./conf/redis.conf:/usr/local/etc/redis/redis.conf:ro
+      - /data/redis:/data
+    networks:
+      - kab-network
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 1.5G
+        reservations:
+          cpus: '0.25'
+          memory: 512M
+
+  # ==========================================================
+  # RabbitMQ 3.13 — 导入 / 导出 / 归档 / 回流 异步编排
+  # 演示版未接，但保留服务以备扩展
+  # ==========================================================
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    container_name: kab-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-kab}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS}
+    volumes:
+      - /data/rabbitmq:/var/lib/rabbitmq
+    networks:
+      - kab-network
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
+      interval: 30s
+      timeout: 15s
+      retries: 5
+      start_period: 60s
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 1G
+        reservations:
+          cpus: '0.25'
+          memory: 512M
+
+  # ==========================================================
+  # RustFS — S3 兼容对象存储（使用 Docker Hub 官方镜像）
+  # 数据持久化：绑定挂载 /data/rustfs
+  # ==========================================================
+  rustfs:
+    image: rustfs/rustfs:latest
+    container_name: kab-rustfs
+    restart: unless-stopped
+    user: "root"
+    command:
+      - server
+      - /data
+      - --address
+      - ":9000"
+      - --console-enable
+      - --console-address
+      - ":9001"
+    environment:
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY}
+      RUSTFS_REGION: ${RUSTFS_REGION:-us-east-1}
+    volumes:
+      - /data/rustfs:/data
+    networks:
+      - kab-network
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 1G
+        reservations:
+          cpus: '0.25'
+          memory: 512M
+
+  # ==========================================================
+  # Kab 应用服务 — Spring Boot + 前端静态资源
+  # 镜像由本地构建推送，或服务器端 docker build
+  # ==========================================================
+  app:
+    image: kab/server:latest
+    container_name: kab-app
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      rustfs:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SERVER_PORT: 8080
+      # MySQL
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-kab}
+      MYSQL_USERNAME: root
+      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      # Redis
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      REDIS_DB: 0
+      # RabbitMQ
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${RABBITMQ_DEFAULT_USER:-kab}
+      RABBITMQ_PASSWORD: ${RABBITMQ_DEFAULT_PASS}
+      RABBITMQ_VHOST: /
+      # RustFS (S3 兼容，path-style)
+      S3_ENDPOINT: http://rustfs:9000
+      S3_ACCESS_KEY: ${RUSTFS_ACCESS_KEY}
+      S3_SECRET_KEY: ${RUSTFS_SECRET_KEY}
+      S3_REGION: ${RUSTFS_REGION:-us-east-1}
+      # JWT 配置
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_ISSUER: ${JWT_ISSUER:-kab-server}
+      JWT_ACCESS_TTL: ${JWT_ACCESS_TTL:-PT2H}
+      JWT_REFRESH_TTL: ${JWT_REFRESH_TTL:-P7D}
+      JWT_REFRESH_COOKIE_NAME: ${JWT_REFRESH_COOKIE_NAME:-kab_refresh_token}
+      JWT_REFRESH_COOKIE_PATH: ${JWT_REFRESH_COOKIE_PATH:-/api/v1/auth}
+      JWT_REFRESH_COOKIE_SECURE: ${JWT_REFRESH_COOKIE_SECURE:-false}
+      JWT_REFRESH_COOKIE_SAME_SITE: ${JWT_REFRESH_COOKIE_SAME_SITE:-Lax}
+      JWT_EXPOSE_REFRESH_TOKEN_IN_BODY: ${JWT_EXPOSE_REFRESH_TOKEN_IN_BODY:-false}
+      SEED_ADMIN_ENABLED: ${SEED_ADMIN_ENABLED:-true}
+      # 前端静态资源位置
+      WEB_STATIC_LOCATIONS: file:/app/static/
+    networks:
+      - kab-network
+    healthcheck:
+      test: ["CMD", "/busybox", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/actuator/health/liveness"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 2G
+        reservations:
+          cpus: '0.5'
+          memory: 1G
+
+  # ==========================================================
+  # Nginx 反向代理 — 监听 80，反代到 app:8080
+  # 静态资源缓存、gzip、安全头
+  # ==========================================================
+  nginx:
+    image: nginx:alpine
+    container_name: kab-nginx
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - /data/nginx/logs:/var/log/nginx
+    networks:
+      - kab-network
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
+networks:
+  kab-network:
+    driver: bridge

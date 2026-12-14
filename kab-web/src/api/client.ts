@@ -16,6 +16,19 @@ interface CustomRequestConfig extends InternalAxiosRequestConfig {
   _retry?: boolean
 }
 
+// 生成 UUID（兼容不支持 crypto.randomUUID 的环境）
+function generateUUID(): string {
+  if (typeof crypto !== 'undefined' && crypto.randomUUID) {
+    return crypto.randomUUID()
+  }
+  // 兼容性回退：RFC 4122 v4 UUID
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0
+    const v = c === 'x' ? r : (r & 0x3) | 0x8
+    return v.toString(16)
+  })
+}
+
 // 创建 axios 实例
 const apiClient: AxiosInstance = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || '/api/v1',
@@ -74,7 +87,7 @@ apiClient.interceptors.request.use(
       config.headers.Authorization = `Bearer ${token}`
     }
     // 追踪 ID
-    config.headers['X-Trace-Id'] = crypto.randomUUID()
+    config.headers['X-Trace-Id'] = generateUUID()
     return config
   },
   (error) => Promise.reject(error),
