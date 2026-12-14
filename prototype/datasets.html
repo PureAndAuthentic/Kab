@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>数据集管理 · Kab 原型</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/element-plus@2.7.6/dist/index.css" />
+<link rel="stylesheet" href="./assets/app.css" />
+<!-- 认证工具 -->
+<script src="./assets/auth.js"></script>
+
+<style>
+  html, body { height: 100%; overflow: hidden; }
+  .ds { display: flex; flex-direction: column; height: 100vh; background: var(--kab-bg); }
+  .ds-head { flex: 0 0 56px; display: flex; align-items: center; gap: 12px; background: #fff; border-bottom: 1px solid var(--kab-border); padding: 0 18px; }
+  .ds-head__title { font-size: 16px; font-weight: 650; color: #1e2434; }
+  .ds-head__meta { font-size: 12.5px; color: #98a0b3; }
+  .ds-body { flex: 1; padding: 16px 18px 20px; overflow-y: auto; }
+  .ds-toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+  .ds-toolbar__search { width: 280px; }
+  .ds-toolbar__right { margin-left: auto; display: flex; gap: 8px; }
+  .ds-stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-bottom: 16px; }
+  .ds-stat { background: #fff; border: 1px solid var(--kab-border); border-radius: var(--kab-radius); padding: 12px 16px; }
+  .ds-stat__k { font-size: 12px; color: #8b93a7; }
+  .ds-stat__v { font-size: 20px; font-weight: 650; color: #1e2434; margin-top: 4px; }
+  .ds-stat__v--warn { color: var(--kab-warning); }
+  .ds-table { background: #fff; border: 1px solid var(--kab-border); border-radius: var(--kab-radius); overflow: hidden; }
+  .ds-empty { padding: 60px 20px; text-align: center; color: #8b93a7; }
+  .ds-empty__icon { font-size: 36px; opacity: .4; margin-bottom: 12px; }
+  .ds-empty__title { font-size: 15px; font-weight: 600; color: #3b4358; margin-bottom: 6px; }
+  .ds-empty__desc { font-size: 13px; line-height: 1.6; }
+  .ds-empty__actions { margin-top: 16px; display: flex; gap: 8px; justify-content: center; }
+</style>
+</head>
+<body>
+<div id="app" class="ds">
+  <div class="ds-head">
+    <div class="ds-head__title">数据集管理</div>
+    <div class="ds-head__meta">项目：机器人采集 · 共 3 个数据集</div>
+    <div class="kab-spacer"></div>
+    <el-button type="primary" @click="toImport">+ 新建数据集</el-button>
+  </div>
+  <div class="ds-body">
+    <div class="ds-toolbar">
+      <el-input v-model="search" placeholder="搜索名称 / Episode / 场景" class="ds-toolbar__search" clearable prefix-icon="Search" />
+      <el-select v-model="statusFilter" placeholder="状态" style="width:140px" clearable>
+        <el-option label="全部" value="" />
+        <el-option label="可用" value="ready" />
+        <el-option label="导入中" value="importing" />
+        <el-option label="部分失败" value="partial" />
+      </el-select>
+      <el-select v-model="splitFilter" placeholder="切分" style="width:140px" clearable>
+        <el-option label="全部" value="" />
+        <el-option label="已切分" value="done" />
+        <el-option label="未切分" value="none" />
+      </el-select>
+      <div class="ds-toolbar__right">
+        <el-button @click="refresh">刷新</el-button>
+      </div>
+    </div>
+
+    <div class="ds-stats">
+      <div class="ds-stat"><div class="ds-stat__k">数据集总数</div><div class="ds-stat__v">{{ datasets.length }}</div></div>
+      <div class="ds-stat"><div class="ds-stat__k">Episode 总计</div><div class="ds-stat__v">{{ totalEps }}</div></div>
+      <div class="ds-stat"><div class="ds-stat__k">总帧数</div><div class="ds-stat__v">{{ totalFrames.toLocaleString() }}</div></div>
+      <div class="ds-stat"><div class="ds-stat__k">总时长</div><div class="ds-stat__v">{{ totalDur }}</div></div>
+      <div class="ds-stat"><div class="ds-stat__k">待处理/失败</div><div class="ds-stat__v ds-stat__v--warn">{{ pendingCount }}</div></div>
+    </div>
+
+    <div class="ds-table">
+      <el-table v-if="filtered.length" :data="filtered" border stripe size="small" highlight-current-row @row-dblclick="openImport">
+        <el-table-column type="selection" width="46" />
+        <el-table-column label="数据集" width="220">
+          <template #default="{ row }">
+            <div class="kab-cell-main">{{ row.name }}</div>
+            <div class="kab-cell-sub">{{ row.episodes }} Episodes · {{ row.scenes }} 场景</div>
+          </template>
+        </el-table-column>
+        <el-table-column label="状态" width="110">
+          <template #default="{ row }">
+            <span class="kab-pill" :class="statusPill(row.status)">{{ statusLabel(row.status) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="帧数 / 时长" width="150">
+          <template #default="{ row }">
+            <div class="kab-cell-main">{{ row.frames.toLocaleString() }} 帧</div>
+            <div class="kab-cell-sub">{{ row.duration }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column label="模板版本" width="160" prop="template" />
+        <el-table-column label="切分" width="110">
+          <template #default="{ row }">
+            <span class="kab-pill" :class="splitPill(row.split)">{{ splitLabel(row.split) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="创建时间" width="130" prop="createdAt" />
+        <el-table-column label="操作" width="160" align="center">
+          <template #default="{ row }">
+            <el-button link type="primary" size="small" @click.stop="openImport(row)">导入/查看</el-button>
+            <el-button link type="warning" size="small" v-if="row.status === 'partial'" @click.stop="ElMessage.info('原型示意：重试失败 Episode')">重试失败</el-button>
+            <el-popconfirm title="确定删除？" confirm-button-text="删除" cancel-button-text="取消" @confirm="del(row)">
+              <template #reference>
+                <el-button link type="danger" size="small">删除</el-button>
+              </template>
+            </el-popconfirm>
+          </template>
+        </el-table-column>
+      </el-table>
+      <div v-else class="ds-empty">
+        <div class="ds-empty__icon">🗂</div>
+        <div class="ds-empty__title">暂无数据集</div>
+        <div class="ds-empty__desc">点击「新建数据集」开始导入首个数据集，或调整筛选条件</div>
+        <div class="ds-empty__actions">
+          <el-button type="primary" @click="toImport">+ 新建数据集</el-button>
+          <el-button @click="ElMessage.info('原型示意：打开对象存储浏览器')">从对象存储导入</el-button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/vue@3.4.21/dist/vue.global.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/element-plus@2.7.6/dist/index.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/element-plus@2.7.6/dist/locale/zh-cn.min.js"></script>
+<script src="./assets/mock.js"></script>
+
+<script>
+const { createApp, ref, computed } = Vue;
+const app = createApp({
+  setup() {
+    const Auth = window.KAB_AUTH;
+    if (!Auth.guardOrRedirect()) return {};
+
+    const M = window.KAB_MOCK;
+    const search = ref('');
+    const statusFilter = ref('');
+    const splitFilter = ref('');
+
+    const datasets = ref([
+      { id: 'ds_robot_q1', name: '机器人抓取-2026Q1', episodes: 128, scenes: 16, frames: 12480, duration: '2h 14m', template: '抓取动作标注 v2', status: 'ready', split: 'done', createdAt: '2026-01-10', project: '机器人采集' },
+      { id: 'ds_robot_q4', name: '灵巧手抓取-2025Q4', episodes: 96, scenes: 12, frames: 9216, duration: '1h 42m', template: '抓取动作标注 v2', status: 'ready', split: 'done', createdAt: '2025-10-22', project: '灵巧手抓取' },
+      { id: 'ds_nav', name: '室内导航-2026Q1', episodes: 64, scenes: 8, frames: 6144, duration: '1h 08m', template: '导航路径标注 v1', status: 'importing', split: 'wait', createdAt: '2026-01-12', project: '室内导航' }
+    ]);
+
+    const filtered = computed(() => {
+      const kw = search.value.trim().toLowerCase();
+      return datasets.value.filter(d => {
+        const okKw = !kw || d.name.toLowerCase().includes(kw) || d.id.toLowerCase().includes(kw);
+        const okSt = !statusFilter.value || d.status === statusFilter.value;
+        const okSp = !splitFilter.value || d.split === splitFilter.value;
+        return okKw && okSt && okSp;
+      });
+    });
+    const totalEps = computed(() => datasets.value.reduce((s,d)=>s+d.episodes,0));
+    const totalFrames = computed(() => datasets.value.reduce((s,d)=>s+d.frames,0));
+    const totalDur = computed(() => {
+      const mins = datasets.value.reduce((s,d)=>s+parseDur(d.duration),0);
+      return `${Math.floor(mins/60)}h ${String(mins%60).padStart(2,'0')}m`;
+    });
+    const pendingCount = computed(() => datasets.value.filter(d=>d.status!=='ready').length);
+
+    function parseDur(s){ const m=s.match(/(\d+)h\s*(\d+)m/); return m?+m[1]*60+ +m[2]:0; }
+    function statusLabel(s){ return {ready:'可用',importing:'导入中',partial:'部分失败'}[s]; }
+    function statusPill(s){ return {ready:'kab-pill--ok',importing:'kab-pill--p1',partial:'kab-pill--warn'}[s]; }
+    function splitLabel(s){ return {done:'已切分',wait:'处理中',none:'未切分'}[s]; }
+    function splitPill(s){ return {done:'kab-pill--ok',wait:'kab-pill--p1',none:'kab-pill--muted'}[s]; }
+    function toImport(){ window.location.href = './import.html'; }
+    function openImport(row){ if(row.status==='importing'||row.status==='partial') ElMessage.info(`查看导入任务 ${row.id}`); else window.location.href = './import.html'; }
+    function refresh(){ ElMessage.success('已刷新'); }
+    function del(row){ datasets.value = datasets.value.filter(d=>d!==row); ElMessage.success('已删除'); }
+
+    return {M,search,statusFilter,splitFilter,datasets,filtered,totalEps,totalFrames,totalDur,pendingCount,
+            toImport,openImport,refresh,del,statusLabel,statusPill,splitLabel,splitPill};
+  }
+});
+app.use(ElementPlus, { locale: ElementPlusLocaleZhCn });
+app.mount('#app');
+</script>
+</body>
+</html>

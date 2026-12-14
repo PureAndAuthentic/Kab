@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>消融实验 · Kab 原型</title>
+<link rel="stylesheet" href="https://cdn.staticfile.org/element-plus/2.7.6/index.css" />
+<link rel="stylesheet" href="./assets/app.css" />
+<!-- 认证工具 -->
+<script src="./assets/auth.js"></script>
+<style>
+  html, body { height: 100%; overflow: hidden; }
+  .ex2 { display: flex; flex-direction: column; height: 100vh; background: var(--kab-bg); }
+  .ex2-head { flex: 0 0 56px; display: flex; align-items: center; gap: 12px; background: #fff; border-bottom: 1px solid var(--kab-border); padding: 0 18px; }
+  .ex2-head__title { font-size: 16px; font-weight: 650; color: #1e2434; }
+  .ex2-body { flex: 1; padding: 16px 18px 20px; overflow-y: auto; }
+  .ex2-toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+  .ex2-toolbar__right { margin-left: auto; display: flex; gap: 8px; }
+
+  /* 消融分组标签 */
+  .ex2-groups { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+  .ex2-group { padding: 7px 14px; border-radius: 8px; border: 1px solid var(--kab-border); background: #fff; cursor: pointer; font-size: 12.5px; color: #5b6478; transition: all .16s; }
+  .ex2-group:hover { border-color: var(--kab-primary); }
+  .ex2-group.is-on { border-color: var(--kab-primary); background: var(--kab-primary-soft); color: var(--kab-primary); font-weight: 600; }
+
+  /* 实验卡片 */
+  .ex2-card { background: #fff; border: 1px solid var(--kab-border); border-radius: var(--kab-radius); margin-bottom: 14px; overflow: hidden; }
+  .ex2-card__head { display: flex; align-items: center; gap: 12px; padding: 13px 16px; border-bottom: 1px solid var(--kab-border); background: #fbfcfe; }
+  .ex2-card__info { flex: 1; }
+  .ex2-card__name { font-size: 14px; font-weight: 600; color: #1e2434; }
+  .ex2-card__meta { font-size: 12px; color: #8b93a7; margin-top: 3px; display: flex; gap: 12px; flex-wrap: wrap; }
+  .ex2-card__body { padding: 14px 16px; }
+
+  /* 指标网格 */
+  .ex2-metrics { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
+  .ex2-metric { background: #fbfcfe; border: 1px solid var(--kab-border); border-radius: 8px; padding: 9px 11px; text-align: center; }
+  .ex2-metric__k { font-size: 11px; color: #8b93a7; }
+  .ex2-metric__v { font-size: 17px; font-weight: 650; color: #1e2434; margin-top: 3px; }
+  .ex2-metric__v.is-low { color: var(--kab-danger); }
+  .ex2-metric__v.is-null { color: #c3c9d6; font-size: 14px; font-weight: 400; }
+  .ex2-card__foot { display: flex; align-items: center; gap: 8px; padding: 9px 16px; border-top: 1px solid var(--kab-border); background: #fbfcfe; font-size: 12px; color: #6b7488; }
+
+  /* 矩阵对比表 */
+  .ex2-matrix-wrap { overflow-x: auto; }
+  .ex2-matrix { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .ex2-matrix th, .ex2-matrix td { padding: 10px 12px; text-align: center; border: 1px solid var(--kab-border); }
+  .ex2-matrix thead th { background: #fafbfd; color: #5b6478; font-weight: 600; }
+  .ex2-matrix td:first-child, .ex2-matrix th:first-child { text-align: left; }
+  .ex2-matrix .best { color: var(--kab-primary); font-weight: 650; background: var(--kab-primary-soft); }
+</style>
+</head>
+<body>
+<div id="app" class="ex2">
+  <div class="ex2-head">
+    <div class="ex2-head__title">消融实验</div>
+    <div class="kab-spacer"></div>
+    <el-button type="primary" @click="openCreate">+ 新建实验</el-button>
+  </div>
+  <div class="ex2-body">
+    <!-- 消融分组 -->
+    <div class="ex2-groups">
+      <div class="ex2-group" :class="{ 'is-on': groupFilter === '' }" @click="groupFilter = ''">全部分组</div>
+      <div v-for="g in groups" :key="g" class="ex2-group" :class="{ 'is-on': groupFilter === g }" @click="groupFilter = g">{{ g }}</div>
+    </div>
+
+    <!-- 工具栏 -->
+    <div class="ex2-toolbar">
+      <el-input v-model="search" placeholder="搜索实验 ID / 名称" clearable prefix-icon="Search" style="width:260px" />
+      <el-select v-model="statusFilter" placeholder="状态" style="width:120px" clearable>
+        <el-option label="全部" value="" />
+        <el-option label="评估中" value="RUNNING" />
+        <el-option label="已对比" value="COMPARED" />
+      </el-select>
+      <div class="ex2-toolbar__right">
+        <el-button @click="refresh">刷新</el-button>
+        <el-button @click="showMatrix = !showMatrix">{{ showMatrix ? '返回列表' : '矩阵对比视图' }}</el-button>
+      </div>
+    </div>
+
+    <!-- 矩阵对比视图 -->
+    <template v-if="showMatrix">
+      <div class="ex2-card">
+        <div class="ex2-card__head">
+          <div class="ex2-card__info">
+            <div class="ex2-card__name">消融矩阵对比 · {{ groupFilter || '全部分组' }}</div>
+            <div class="ex2-card__meta">行：模型版本 × 数据集版本 · 列：6 类预设指标（最佳值高亮标注）</div>
+          </div>
+        </div>
+        <div class="ex2-matrix-wrap" style="padding:16px">
+          <table class="ex2-matrix">
+            <thead>
+              <tr>
+                <th>实验</th>
+                <th>数据集 → 模型</th>
+                <th>2D mAP</th>
+                <th>3D mAP</th>
+                <th>ID Switch ↓</th>
+                <th>OKS</th>
+                <th>mIoU</th>
+                <th>属性准确率</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="e in matrixRows" :key="e.id">
+                <td class="kab-mono">{{ e.id }}</td>
+                <td style="text-align:left;font-size:12px">
+                  {{ e.datasetVersion }}<br><span style="color:#8b93a7">→ {{ e.modelVersion }}</span>
+                </td>
+                <td :class="{ best: bestVal('map2d') === e.metrics.map2d && e.metrics.map2d !== null }">{{ e.metrics.map2d ?? '—' }}</td>
+                <td :class="{ best: bestVal('map3d') === e.metrics.map3d && e.metrics.map3d !== null }">{{ e.metrics.map3d ?? '—' }}</td>
+                <td :class="{ best: bestVal('idSwitch') === e.metrics.idSwitch && e.metrics.idSwitch !== null }">{{ e.metrics.idSwitch ?? '—' }}</td>
+                <td :class="{ best: bestVal('oks') === e.metrics.oks && e.metrics.oks !== null }">{{ e.metrics.oks ?? '—' }}</td>
+                <td :class="{ best: bestVal('miou') === e.metrics.miou && e.metrics.miou !== null }">{{ e.metrics.miou ?? '—' }}</td>
+                <td :class="{ best: bestVal('attrAcc') === e.metrics.attrAcc && e.metrics.attrAcc !== null }">{{ e.metrics.attrAcc ?? '—' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </template>
+
+    <!-- 列表视图 -->
+    <template v-else>
+      <template v-for="e in filtered" :key="e.id">
+        <div class="ex2-card">
+          <div class="ex2-card__head">
+            <div class="ex2-card__info">
+              <div class="ex2-card__name">
+                <span class="kab-mono" style="color:var(--kab-primary)">{{ e.id }}</span>
+                <span style="margin-left:8px">{{ e.name }}</span>
+              </div>
+              <div class="ex2-card__meta">
+                <span>分组 <b>{{ e.ablationGroup }}</b></span>
+                <span>样本 {{ e.sampleSize }}</span>
+                <span class="kab-pill" :class="e.status === 'COMPARED' ? 'kab-pill--ok' : 'kab-pill--p1'">{{ e.statusLabel }}</span>
+              </div>
+            </div>
+            <div style="display:flex;gap:6px">
+              <el-button v-if="e.alert" link type="warning" size="small" @click="goReflow(e)">⚠ 发起回流</el-button>
+              <el-button link type="primary" size="small" @click="ElMessage.info('原型示意：查看配置与日志')">详情</el-button>
+            </div>
+          </div>
+          <div class="ex2-card__body">
+            <div class="ex2-metrics">
+              <div class="ex2-metric">
+                <div class="ex2-metric__k">2D mAP</div>
+                <div class="ex2-metric__v" :class="{ 'is-low': e.metrics.map2d !== null && e.metrics.map2d < 0.75, 'is-null': e.metrics.map2d === null }">{{ e.metrics.map2d ?? '—' }}</div>
+              </div>
+              <div class="ex2-metric">
+                <div class="ex2-metric__k">3D mAP</div>
+                <div class="ex2-metric__v" :class="{ 'is-low': e.metrics.map3d !== null && e.metrics.map3d < 0.65, 'is-null': e.metrics.map3d === null }">{{ e.metrics.map3d ?? '—' }}</div>
+              </div>
+              <div class="ex2-metric">
+                <div class="ex2-metric__k">ID Switch ↓</div>
+                <div class="ex2-metric__v" :class="{ 'is-low': e.metrics.idSwitch !== null && e.metrics.idSwitch > 0.2, 'is-null': e.metrics.idSwitch === null }">{{ e.metrics.idSwitch ?? '—' }}</div>
+              </div>
+              <div class="ex2-metric">
+                <div class="ex2-metric__k">OKS</div>
+                <div class="ex2-metric__v" :class="{ 'is-null': e.metrics.oks === null }">{{ e.metrics.oks ?? '—' }}</div>
+              </div>
+              <div class="ex2-metric">
+                <div class="ex2-metric__k">mIoU</div>
+                <div class="ex2-metric__v" :class="{ 'is-null': e.metrics.miou === null }">{{ e.metrics.miou ?? '—' }}</div>
+              </div>
+              <div class="ex2-metric">
+                <div class="ex2-metric__k">属性准确率</div>
+                <div class="ex2-metric__v" :class="{ 'is-null': e.metrics.attrAcc === null }">{{ e.metrics.attrAcc ?? '—' }}</div>
+              </div>
+            </div>
+            <div v-if="e.alert" class="kab-note kab-note--warn" style="margin-top:12px">
+              <span class="kab-note__icon">⚠</span>
+              <span style="flex:1">{{ e.alert }}</span>
+              <el-button size="small" type="warning" plain @click="goReflow(e)">发起回流</el-button>
+            </div>
+          </div>
+          <div class="ex2-card__foot">
+            <span>数据集 {{ e.datasetVersion }}</span>
+            <span>·</span>
+            <span>模型 {{ e.modelVersion }}</span>
+            <span>·</span>
+            <span>提示词 {{ e.promptVersion }}</span>
+            <span class="kab-spacer"></span>
+            <span>{{ e.createdAt }} · {{ e.createdBy }}</span>
+          </div>
+        </div>
+      </template>
+    </template>
+
+    <div v-if="!filtered.length" class="tp-empty">
+      <div class="tp-empty__icon">🧪</div>
+      <div class="tp-empty__title">暂无实验</div>
+      <div class="tp-empty__desc">点击「新建实验」构建数据集 × 模型 × 提示词矩阵对比</div>
+    </div>
+  </div>
+
+  <!-- 新建实验弹窗 -->
+  <el-dialog v-model="createVisible" title="新建消融实验" width="620px">
+    <div style="font-size:13px;color:#6b7488;margin-bottom:14px">选择数据集版本 × 模型版本 × 提示词版本（可多选形成矩阵全排列）</div>
+    <el-form label-width="110px" size="small">
+      <el-form-item label="实验名称"><el-input v-model="createForm.name" placeholder="如 GraspNet 数据回流消融" /></el-form-item>
+      <el-form-item label="消融分组"><el-input v-model="createForm.group" placeholder="如 abl-grasp-v3" /></el-form-item>
+      <el-form-item label="数据集版本"><el-select v-model="createForm.datasetVersions" multiple style="width:100%"><el-option v-for="v in M.versions.filter(x => x.type === 'A' || x.type === 'B')" :key="v.id" :label="v.versionNo" :value="v.versionNo" /></el-select></el-form-item>
+      <el-form-item label="模型版本"><el-select v-model="createForm.modelVersions" multiple style="width:100%"><el-option v-for="v in M.versions.filter(x => x.type === 'C' || x.type === 'D')" :key="v.id" :label="v.versionNo" :value="v.versionNo" /></el-select></el-form-item>
+      <el-form-item label="提示词版本"><el-select v-model="createForm.promptVersions" multiple clearable style="width:100%"><el-option v-for="v in M.versions.filter(x => x.type === 'E')" :key="v.id" :label="v.versionNo" :value="v.versionNo" /></el-select></el-form-item>
+    </el-form>
+    <div class="kab-note kab-note--info" style="margin-top:8px">
+      <span class="kab-note__icon">ⓘ</span>
+      <span>将生成 {{ matrixCount }} 个实验组合（{{ (createForm.datasetVersions.length || 0) }} × {{ (createForm.modelVersions.length || 0) }} × {{ Math.max(createForm.promptVersions.length, 1) }}）</span>
+    </div>
+    <template #footer>
+      <el-button @click="createVisible = false">取消</el-button>
+      <el-button type="primary" @click="doCreate">创建实验</el-button>
+    </template>
+  </el-dialog>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/vue@3.4.21/dist/vue.global.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/element-plus@2.7.6/dist/index.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/element-plus@2.7.6/dist/locale/zh-cn.min.js"></script>
+<script src="./assets/mock.js"></script>
+
+<script>
+const { createApp, ref, reactive, computed } = Vue;
+const app = createApp({
+  setup() {
+    const Auth = window.KAB_AUTH;
+    if (!Auth.guardOrRedirect()) return {};
+    const M = window.KAB_MOCK;
+    const groupFilter = ref('');
+    const search = ref('');
+    const statusFilter = ref('');
+    const showMatrix = ref(false);
+    const createVisible = ref(false);
+    const createForm = reactive({ name: '', group: '', datasetVersions: [], modelVersions: [], promptVersions: [] });
+
+    const groups = computed(() => [...new Set(M.experiments.map(e => e.ablationGroup))]);
+
+    const filtered = computed(() => {
+      const kw = search.value.trim().toLowerCase();
+      return M.experiments.filter(e => {
+        const okG = !groupFilter.value || e.ablationGroup === groupFilter.value;
+        const okS = !statusFilter.value || e.status === statusFilter.value;
+        const okKw = !kw || e.id.toLowerCase().includes(kw) || e.name.toLowerCase().includes(kw);
+        return okG && okS && okKw;
+      });
+    });
+
+    const matrixRows = computed(() => filtered.value.filter(e => e.status === 'COMPARED'));
+
+    function bestVal(key) {
+      const vals = matrixRows.value.map(e => e.metrics[key]).filter(v => v !== null);
+      if (!vals.length) return null;
+      // ID Switch 越小越好，其余越大越好
+      return key === 'idSwitch' ? Math.min(...vals) : Math.max(...vals);
+    }
+
+    const matrixCount = computed(() => {
+      const d = createForm.datasetVersions.length || 0;
+      const m = createForm.modelVersions.length || 0;
+      const p = Math.max(createForm.promptVersions.length, 1);
+      return d * m * p;
+    });
+
+    function refresh() { ElMessage.success('已刷新'); }
+    function openCreate() { createVisible.value = true; }
+    function doCreate() { ElMessage.success(`已创建 ${matrixCount.value} 个实验组合，进入异步评估`); createVisible.value = false; }
+    function goReflow(e) { ElMessage.info(`原型示意：跳转回流标注页，针对 ${e.id} 发起回流`); window.parent && window.parent.location && (window.location.href = './reflow.html'); }
+
+    return { M, groupFilter, search, statusFilter, showMatrix, createVisible, createForm, groups, filtered, matrixRows, bestVal, matrixCount, refresh, openCreate, doCreate, goReflow };
+  }
+});
+app.use(ElementPlus, { locale: ElementPlusLocaleZhCn });
+app.mount('#app');
+</script>
+</body>
+</html>

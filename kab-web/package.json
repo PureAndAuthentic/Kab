@@ -1,0 +1,35 @@
+{
+  "name": "kab-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc -b && vite build",
+    "preview": "vite preview",
+    "gen:api": "openapi-typescript http://localhost:3001/v3/api-docs -o src/api/types.ts",
+    "lint": "eslint . --ext .vue,.ts,.js --fix"
+  },
+  "dependencies": {
+    "@types/three": "^0.165.0",
+    "axios": "^1.7.4",
+    "element-plus": "^2.7.6",
+    "pinia": "^2.1.7",
+    "three": "^0.165.0",
+    "vue": "^3.5.46",
+    "vue-router": "^4.4.3"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.11",
+    "@vitejs/plugin-vue": "^6.0.11",
+    "@vue/tsconfig": "^0.9.1",
+    "@vueuse/core": "^10.11.0",
+    "openapi-typescript": "^7.13.0",
+    "sass": "^1.77.8",
+    "typescript": "~6.0.3",
+    "unplugin-auto-import": "^0.18.2",
+    "unplugin-vue-components": "^0.27.4",
+    "vite": "^8.4.0",
+    "vue-tsc": "^3.3.14"
+  }
+}

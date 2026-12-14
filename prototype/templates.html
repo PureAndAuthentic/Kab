@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>模板管理 · Kab 原型</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/element-plus@2.7.6/dist/index.css" />
+<link rel="stylesheet" href="./assets/app.css" />
+<!-- 认证工具 -->
+<script src="./assets/auth.js"></script>
+<style>
+  html, body { height: 100%; overflow: hidden; }
+  .tp { display: flex; flex-direction: column; height: 100vh; background: var(--kab-bg); }
+  .tp-head { flex: 0 0 56px; display: flex; align-items: center; gap: 12px; background: #fff; border-bottom: 1px solid var(--kab-border); padding: 0 18px; }
+  .tp-head__title { font-size: 16px; font-weight: 650; color: #1e2434; }
+  .tp-body { flex: 1; padding: 16px 18px 20px; overflow-y: auto; }
+  .tp-toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+  .tp-toolbar__right { margin-left: auto; }
+  .tp-card { background: #fff; border: 1px solid var(--kab-border); border-radius: var(--kab-radius); margin-bottom: 16px; overflow: hidden; }
+  .tp-card__head { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--kab-border); background: #fbfcfe; }
+  .tp-card__icon { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; font-size: 18px; background: var(--kab-primary-soft); color: var(--kab-primary); }
+  .tp-card__info { flex: 1; }
+  .tp-card__name { font-size: 14.5px; font-weight: 600; color: #1e2434; }
+  .tp-card__meta { font-size: 12.5px; color: #8b93a7; margin-top: 3px; display: flex; gap: 14px; flex-wrap: wrap; }
+  .tp-card__body { padding: 16px; }
+  .tp-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+  .tp-field { background: #fbfcfe; border: 1px solid var(--kab-border); border-radius: 8px; padding: 10px 12px; }
+  .tp-field__k { font-size: 11.5px; color: #8b93a7; }
+  .tp-field__v { font-size: 13px; font-weight: 500; color: #2a3145; margin-top: 2px; }
+  .tp-field__tags { margin-top: 6px; display: flex; gap: 4px; flex-wrap: wrap; }
+  .tp-field__tag { font-size: 10.5px; padding: 2px 7px; border-radius: 4px; background: var(--kab-primary-soft); color: var(--kab-primary); }
+  .tp-card__foot { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--kab-border); background: #fbfcfe; font-size: 12.5px; color: #6b7488; }
+  .tp-empty { padding: 60px 20px; text-align: center; color: #8b93a7; }
+  .tp-empty__icon { font-size: 36px; opacity: .4; margin-bottom: 12px; }
+  .tp-empty__title { font-size: 15px; font-weight: 600; color: #3b4358; margin-bottom: 6px; }
+  .tp-empty__desc { font-size: 13px; line-height: 1.6; }
+</style>
+</head>
+<body>
+<div id="app" class="tp">
+  <div class="tp-head">
+    <div class="tp-head__title">模板管理</div>
+    <div class="kab-spacer"></div>
+    <el-button type="primary" @click="ElMessage.info('原型示意：打开模板创建向导')">+ 新建模板</el-button>
+  </div>
+  <div class="tp-body">
+    <div class="tp-toolbar">
+      <el-input v-model="search" placeholder="搜索模板名称 / 字段" clearable prefix-icon="Search" style="width:300px" />
+      <div class="tp-toolbar__right">
+        <el-button @click="ElMessage.info('原型示意：导入模板 JSON')">导入模板</el-button>
+      </div>
+    </div>
+
+    <!-- 模板配置向导：新建/编辑模板时配置 PRD §2.1 字段-人工依赖路由 -->
+    <div v-if="editingTpl" class="tp-card" style="margin-bottom:16px">
+      <div class="tp-card__head">
+        <div class="tp-card__icon">⚙️</div>
+        <div class="tp-card__info">
+          <div class="tp-card__name">{{ editingTpl.name }} - 任务配置向导</div>
+          <div class="tp-card__meta">
+            <span class="kab-pill kab-pill--p0">P0 字段依赖路由</span>
+            <span class="kab-pill kab-pill--p1">P1 技能分层词表</span>
+          </div>
+        </div>
+        <el-button size="small" @click="editingTpl = null">✕ 关闭配置</el-button>
+      </div>
+      <div class="tp-card__body">
+        <!-- 1. 字段-人工依赖路由表 -->
+        <div class="kab-field" style="margin-bottom:16px">
+          <div class="kab-field__label" style="font-size:12.5px;font-weight:600">高人工依赖字段声明 (勾选本任务涉及的字段，驱动差异化标注界面)</div>
+          <el-checkbox-group v-model="routingFields" style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:8px">
+            <el-checkbox v-for="f in highDepFields" :key="f.key" :value="f.key" :label="f.label" :disabled="f.locked">
+              <template #default>{{ f.label }}</template>
+            </el-checkbox>
+          </el-checkbox-group>
+          <div class="kab-field__hint">勾选后将在工作台生成对应标注模块（成功判定、语言指令、点云分割、6D位姿、技能分段、空间关系）</div>
+        </div>
+
+        <!-- 2. language_instruction 模式配置 -->
+        <div class="kab-divider"></div>
+        <div class="kab-field" style="margin-bottom:16px">
+          <div class="kab-field__label" style="font-size:12.5px;font-weight:600">语言指令模式配置 (PRD §2.2)</div>
+          <el-radio-group v-model="editingTpl.instrMode" style="margin-top:8px">
+            <el-radio :value="'A'">
+              <div style="font-weight:500">模式 A：受控词汇 / 固定句式 (LeRobot / GR00T)</div>
+              <div style="font-size:12px;color:#8b93a7;margin-top:2px">词表先行、锁定选择、禁止自由撰写、无匹配触发词表扩充申请</div>
+            </el-radio>
+            <el-radio :value="'B'">
+              <div style="font-weight:500">模式 B：众包多指令 (DROID)</div>
+              <div style="font-size:12px;color:#8b93a7;margin-top:2px">同一 episode 分发最多 3 席独立撰写、互不可见、LLM 仅提供归一化建议不自动替换</div>
+            </el-radio>
+          </el-radio-group>
+          <div v-if="editingTpl.instrMode === 'A'" style="margin-top:12px">
+            <div class="kab-field">
+              <div class="kab-field__label">锁定词表 (episode 级只能选择，不可编辑)</div>
+              <el-select v-model="editingTpl.lockedWordTable" multiple style="width:100%" placeholder="选择锁定的词表项">
+                <el-option v-for="w in instructionWordTable" :key="w.id" :label="w.text" :value="w.text">
+                  <span>{{ w.text }}</span>
+                  <span class="kab-pill kab-pill--muted" style="margin-left:8px;font-size:9px">{{ w.category }}</span>
+                </el-option>
+              </el-select>
+              <div class="kab-field__hint">词表锁定机制：任务启动后标注者不可静默修改；需扩充走申请流程</div>
+            </div>
+          </div>
+          <div v-else style="margin-top:12px">
+            <div class="kab-field">
+              <div class="kab-field__label">众包席位数</div>
+              <el-input-number v-model="editingTpl.crowdSeats" :min="1" :max="3" style="width:120px" controls-position="right" />
+              <div class="kab-field__hint">每 episode 独立撰写席位数（最多 3），LLM 归一化建议采纳/忽略由标注员决定</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. 技能标签分层词表 -->
+        <div class="kab-divider"></div>
+        <div class="kab-field" style="margin-bottom:16px">
+          <div class="kab-field__label" style="font-size:12.5px;font-weight:600">技能标签分层词表 (任务配置阶段定义层级关系)</div>
+          <div v-for="g in skillHierarchy" :key="g.id" style="margin-top:8px;padding:8px 12px;background:#fbfcfe;border:1px solid var(--kab-border);border-radius:6px">
+            <div style="font-weight:600;color:#1e2434">{{ g.label }}</div>
+            <div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:6px">
+              <el-tag v-for="c in g.children" :key="c.id" size="small" closable @close="removeSkillChild(g.id, c.id)">{{ c.label }}</el-tag>
+              <el-button size="small" link @click="addSkillChild(g.id)">+ 子标签</el-button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4. 类别封闭词表 (点云分割) -->
+        <div class="kab-divider"></div>
+        <div class="kab-field" style="margin-bottom:16px">
+          <div class="kab-field__label" style="font-size:12.5px;font-weight:600">点云语义分割类别封闭词表</div>
+          <el-select v-model="editingTpl.segCategories" multiple style="width:100%" placeholder="选择可用类别">
+            <el-option v-for="c in pcSemanticCategories" :key="c.id" :label="c.name" :value="c.name">
+              <span style="display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:7px" :style="{ background: c.color }"></span>
+              {{ c.name }}
+            </el-option>
+          </el-select>
+          <div class="kab-field__hint">词表外触发「类别扩充」流程；IoU ≥ 0.95 且 准确率 ≥ 98% 方可合格</div>
+        </div>
+
+        <!-- 5. 关系类型封闭词表 (空间关系) -->
+        <div class="kab-divider"></div>
+        <div class="kab-field" style="margin-bottom:16px">
+          <div class="kab-field__label" style="font-size:12.5px;font-weight:600">空间关系类型封闭词表</div>
+          <el-select v-model="editingTpl.relPredicates" multiple style="width:100%" placeholder="选择可用关系类型">
+            <el-option label="支撑" value="支撑" />
+            <el-option label="包含" value="包含" />
+            <el-option label="毗邻" value="毗邻" />
+          </el-select>
+          <div class="kab-field__hint">点选两个物体 + 选择关系类型构建场景图</div>
+        </div>
+
+        <!-- 保存配置 -->
+        <div class="kab-flex" style="margin-top:16px;justify-content:flex-end">
+          <el-button size="small" @click="editingTpl = null">取消</el-button>
+          <el-button size="small" type="primary" @click="saveTplConfig">保存配置并关联任务创建</el-button>
+        </div>
+      </div>
+    </div>
+
+    <template v-for="t in filtered" :key="t.id">
+      <div class="tp-card">
+        <div class="tp-card__head">
+          <div class="tp-card__icon">📋</div>
+          <div class="tp-card__info">
+            <div class="tp-card__name">{{ t.name }}</div>
+            <div class="tp-card__meta">
+              <span>版本 <b>{{ t.current }}</b> / 共 {{ t.versions }} 个版本</span>
+              <span>{{ t.fields.length }} 个字段</span>
+              <span>{{ t.tasks }} 个关联任务</span>
+              <span class="kab-pill" :class="tpPill(t.status)">{{ tpStatus(t.status) }}</span>
+            </div>
+          </div>
+          <div style="display:flex;gap:6px">
+            <el-button link type="primary" size="small" @click="viewVersions(t)">版本历史</el-button>
+            <el-button link type="warning" size="small" @click="editFields(t)">编辑字段</el-button>
+            <el-popconfirm title="确定停用？" confirm-button-text="停用" cancel-button-text="取消" @confirm="disable(t)">
+              <template #reference>
+                <el-button link type="danger" size="small">停用</el-button>
+              </template>
+            </el-popconfirm>
+          </div>
+        </div>
+        <div class="tp-card__body">
+          <div class="tp-fields">
+            <div v-for="f in t.fields" :key="f.key" class="tp-field">
+              <div class="tp-field__k">{{ f.label }} <span v-if="f.required" style="color:#e04b4b">*</span></div>
+              <div class="tp-field__v">{{ fieldTypeLabel(f.type) }}</div>
+              <div class="tp-field__tags">
+                <span class="tp-field__tag" v-for="o in f.options.slice(0,3)" :key="o">{{ o }}</span>
+                <span class="tp-field__tag" v-if="f.options.length>3" style="background:#e6e9f0;color:#8b93a7">+{{ f.options.length-3 }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="tp-card__foot">
+          <span>创建于 {{ t.createdAt }}</span>
+          <span>·</span>
+          <span>最近更新 {{ t.updatedAt }}</span>
+          <div class="kab-spacer"></div>
+          <el-button link size="small" @click="clone(t)">复制为新版本</el-button>
+          <el-button link size="small" @click="exportTpl(t)">导出 JSON</el-button>
+        </div>
+      </div>
+    </template>
+
+    <div v-if="!filtered.length" class="tp-empty">
+      <div class="tp-empty__icon">📋</div>
+      <div class="tp-empty__title">暂无模板</div>
+      <div class="tp-empty__desc">创建首个标注模板，定义动态字段与校验规则</div>
+    </div>
+  </div>
+</div>
+
+
+<script>
+const { createApp, ref, computed, reactive } = Vue;
+const app = createApp({
+  setup() {
+    const Auth = window.KAB_AUTH;
+    if (!Auth.guardOrRedirect()) return {};
+    const M = window.KAB_MOCK;
+    const search = ref('');
+
+    const templates = ref([
+      { id: 'tpl_grasp', name: '抓取动作标注', current: 'v2', versions: 2, fields: M.templates[0].fields, tasks: 18, status: 'active', createdAt: '2025-09-01', updatedAt: '2026-01-05' },
+      { id: 'tpl_nav', name: '导航路径标注', current: 'v1', versions: 1, fields: M.templates[1].fields, tasks: 7, status: 'active', createdAt: '2025-10-15', updatedAt: '2025-11-20' },
+      { id: 'tpl_grasp_v1', name: '抓取动作标注', current: 'v1', versions: 1, fields: M.templates[2].fields, tasks: 0, status: 'archived', createdAt: '2025-08-10', updatedAt: '2025-10-01' }
+    ]);
+
+    const filtered = computed(() => {
+      const kw = search.value.trim().toLowerCase();
+      return templates.value.filter(t => !kw || t.name.toLowerCase().includes(kw) || t.fields.some(f=>f.label.toLowerCase().includes(kw)));
+    });
+
+    /* 模板配置向导状态 (PRD §2.1 字段-人工依赖路由 + §2.2 语言指令双模式) */
+    const editingTpl = ref(null);
+    const routingFields = ref([]);
+    const highDepFields = [
+      { key: 'language_instruction', label: 'language_instruction (文本撰写/选择)', locked: false },
+      { key: 'reward_terminal', label: 'reward / is_terminal (成功判定)', locked: false },
+      { key: 'pc_segmentation', label: '点云语义分割 (逐点/区域修正)', locked: false },
+      { key: 'grasp_pose', label: '6D 位姿/抓取姿态 (位姿微调)', locked: false },
+      { key: 'skill_stage', label: '技能/动作阶段 (边界校正+标签确认)', locked: false },
+      { key: 'spatial_relation', label: '空间关系/可供性 (关系标签+属性完备性)', locked: false }
+    ];
+
+    /* 来自 mock.js 的配置数据 */
+    const instructionWordTable = M.instructionWordTable;
+    const skillHierarchy = M.skillHierarchy;
+    const pcSemanticCategories = M.pcSemanticCategories;
+
+    function openTplConfig(t) {
+      editingTpl.value = reactive({ ...t, instrMode: 'A', lockedWordTable: [], crowdSeats: 2, segCategories: [], relPredicates: [] });
+      routingFields.value = ['language_instruction', 'reward_terminal']; // 默认勾选核心字段
+      ElMessage.info(`配置 ${t.name} 的任务路由与模式`);
+    }
+    function addSkillChild(parentId) {
+      const p = skillHierarchy.find(g => g.id === parentId);
+      const newId = parentId + '_' + (p.children.length + 1);
+      p.children.push({ id: newId, label: `child_${p.children.length + 1}` });
+    }
+    function removeSkillChild(parentId, childId) {
+      const p = skillHierarchy.find(g => g.id === parentId);
+      p.children = p.children.filter(c => c.id !== childId);
+    }
+    function saveTplConfig() {
+      ElMessage.success('任务配置已保存：路由字段 ' + routingFields.value.join('、') + '，指令模式 ' + editingTpl.value.instrMode);
+      editingTpl.value = null;
+    }
+
+    function fieldTypeLabel(t) { return {enum:'枚举',boolean:'布尔(单选)',multi:'多选',number:'数字',text:'文本'}[t] || t; }
+    function tpStatus(s) { return {active:'启用',archived:'已归档',draft:'草稿'}[s]; }
+    function tpPill(s) { return {active:'kab-pill--ok',archived:'kab-pill--muted',draft:'kab-pill--warn'}[s]; }
+    function viewVersions(t) { ElMessage.info(`${t.name} 版本历史：${t.versions} 个版本（原型示意）`); }
+    function editFields(t) { openTplConfig(t); }
+    function disable(t) { t.status = 'archived'; ElMessage.success('已停用'); }
+    function clone(t) { ElMessage.success(`已基于 ${t.current} 创建新版本草稿`); }
+    function exportTpl(t) { ElMessage.info('已下载模板 JSON（原型示意）'); }
+
+    return {M,search,templates,filtered,fieldTypeLabel,tpStatus,tpPill,viewVersions,editFields,disable,clone,exportTpl,
+      editingTpl, routingFields, highDepFields, openTplConfig, addSkillChild, removeSkillChild, saveTplConfig,
+      instructionWordTable, skillHierarchy, pcSemanticCategories
+    };
+  }
+});
+app.use(ElementPlus, { locale: ElementPlusLocaleZhCn });
+app.mount('#app');
+</script>
+
+<!-- CDN -->
+<script src="https://cdn.jsdelivr.net/npm/vue@3.4.21/dist/vue.global.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/element-plus@2.7.6/dist/index.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/element-plus@2.7.6/dist/locale/zh-cn.min.js"></script>
+<script src="./assets/mock.js"></script>
+
+</body>
+</html>

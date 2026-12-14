@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>导出任务 · 下载中心 · Kab 原型</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/element-plus@2.7.6/dist/index.css" />
+<link rel="stylesheet" href="./assets/app.css" />
+<!-- 认证工具 -->
+<script src="./assets/auth.js"></script>
+
+<style>
+  html, body { height: 100%; overflow: hidden; }
+  .ex { display: flex; flex-direction: column; height: 100vh; background: var(--kab-bg); }
+  .ex-head { flex: 0 0 56px; display: flex; align-items: center; gap: 12px; background: #fff; border-bottom: 1px solid var(--kab-border); padding: 0 18px; }
+  .ex-head__title { font-size: 16px; font-weight: 650; color: #1e2434; }
+  .ex-head__tabs { display: flex; gap: 4px; margin-left: 24px; }
+  .ex-head__tab { padding: 6px 14px; border-radius: 6px; font-size: 13px; color: #6b7488; cursor: pointer; }
+  .ex-head__tab.is-on { background: var(--kab-primary-soft); color: var(--kab-primary); font-weight: 600; }
+  .ex-body { flex: 1; padding: 16px 18px 20px; overflow-y: auto; }
+  .ex-toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+  .ex-toolbar__right { margin-left: auto; display: flex; gap: 8px; }
+  .ex-card { background: #fff; border: 1px solid var(--kab-border); border-radius: var(--kab-radius); margin-bottom: 16px; overflow: hidden; }
+  .ex-card__head { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--kab-border); background: #fbfcfe; }
+  .ex-card__id { font-family: ui-monospace, Consolas, monospace; font-size: 13.5px; font-weight: 600; color: #1e2434; }
+  .ex-card__meta { font-size: 12px; color: #8b93a7; display: flex; gap: 14px; flex-wrap: wrap; }
+  .ex-card__body { padding: 14px 16px; }
+  .ex-progress { height: 6px; border-radius: 3px; background: #eef0f5; overflow: hidden; margin: 8px 0; }
+  .ex-progress > i { display: block; height: 100%; background: var(--kab-primary); border-radius: 3px; transition: width .3s; }
+  .ex-progress.is-done > i { background: var(--kab-success); }
+  .ex-progress.is-error > i { background: var(--kab-danger); }
+  .ex-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; font-size: 12.5px; }
+  .ex-row__k { flex: 0 0 90px; color: #8b93a7; }
+  .ex-row__v { color: #2a3145; font-weight: 500; }
+  .ex-formats { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .ex-format { padding: 4px 10px; border-radius: 4px; font-size: 11.5px; background: #f0f2f7; color: #4a5266; }
+  .ex-format.is-main { background: var(--kab-primary-soft); color: var(--kab-primary); font-weight: 600; }
+  .ex-card__foot { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--kab-border); background: #fbfcfe; font-size: 12.5px; }
+  .ex-empty { padding: 60px 20px; text-align: center; color: #8b93a7; }
+  .ex-empty__icon { font-size: 36px; opacity: .4; margin-bottom: 12px; }
+  .ex-empty__title { font-size: 15px; font-weight: 600; color: #3b4358; margin-bottom: 6px; }
+  .ex-empty__desc { font-size: 13px; line-height: 1.6; }
+</style>
+</head>
+<body>
+<div id="app" class="ex">
+  <div class="ex-head">
+    <div class="ex-head__title">导出任务 / 下载中心</div>
+    <div class="ex-head__tabs">
+      <div class="ex-head__tab" :class="{ 'is-on': tab === 'tasks' }" @click="tab='tasks'">导出任务</div>
+      <div class="ex-head__tab" :class="{ 'is-on': tab === 'downloads' }" @click="tab='downloads'">下载中心</div>
+    </div>
+    <div class="kab-spacer"></div>
+    <el-button v-if="tab==='tasks'" type="primary" @click="newExport">+ 新建导出</el-button>
+  </div>
+  <div class="ex-body">
+    <!-- ==================== 导出任务 ==================== -->
+    <template v-if="tab === 'tasks'">
+      <div class="ex-toolbar">
+        <el-select v-model="statusFilter" placeholder="状态" style="width:140px" clearable>
+          <el-option label="全部" value="" />
+          <el-option label="排队中" value="queued" />
+          <el-option label="生成中" value="running" />
+          <el-option label="已完成" value="done" />
+          <el-option label="失败" value="failed" />
+        </el-select>
+        <el-input v-model="search" placeholder="搜索任务 ID / 数据集 / 格式" clearable prefix-icon="Search" style="width:280px" />
+        <div class="ex-toolbar__right">
+          <el-button @click="refresh">刷新</el-button>
+        </div>
+      </div>
+
+      <template v-for="t in filteredTasks" :key="t.id">
+        <div class="ex-card">
+          <div class="ex-card__head">
+            <span class="ex-card__id">{{ t.id }}</span>
+            <span class="kab-pill" :class="statusPill(t.status)">{{ statusLabel(t.status) }}</span>
+            <div class="ex-card__meta">
+              <span>{{ t.dataset }}</span>
+              <span>{{ t.episodes }} Episodes</span>
+              <span>{{ t.formats.join(' · ') }}</span>
+            </div>
+          </div>
+          <div class="ex-card__body">
+            <div class="ex-row"><span class="ex-row__k">创建时间</span><span class="ex-row__v">{{ t.createdAt }}</span></div>
+            <div class="ex-row"><span class="ex-row__k">发起人</span><span class="ex-row__v">{{ t.owner }}</span></div>
+            <div class="ex-row"><span class="ex-row__k">切分</span><span class="ex-row__v">{{ t.split }}</span></div>
+            <div class="ex-row"><span class="ex-row__k">筛选</span><span class="ex-row__v">{{ t.filter || '无（全量）' }}</span></div>
+            <div class="ex-row"><span class="ex-row__k">输出格式</span>
+              <div class="ex-formats">
+                <span v-for="f in t.formats" :key="f" class="ex-format" :class="{ 'is-main': f === t.mainFormat }">{{ f }}</span>
+              </div>
+            </div>
+            <div class="ex-progress" :class="{ 'is-done': t.progress===100, 'is-error': t.status==='failed' }"><i :style="{ width: t.progress + '%' }"></i></div>
+            <div style="font-size:12px;color:#8b93a7;display:flex;justify-content:space-between">
+              <span>{{ t.progress }}%</span>
+              <span v-if="t.eta">{{ t.eta }}</span>
+            </div>
+            <div v-if="t.error" class="kab-note kab-note--danger" style="margin-top:8px">
+              <span class="kab-note__icon">✗</span><span>{{ t.error }}</span>
+            </div>
+          </div>
+          <div class="ex-card__foot">
+            <el-button link size="small" type="primary" :disabled="t.status!=='done'" @click="download(t)">下载</el-button>
+            <el-button link size="small" :disabled="t.status!=='failed'" @click="retry(t)">重试</el-button>
+            <el-button link size="small" @click="details(t)">详情</el-button>
+            <div class="kab-spacer"></div>
+            <el-popconfirm v-if="t.status==='running'" title="确定取消？" confirm-button-text="取消" cancel-button-text="继续" @confirm="cancel(t)">
+              <template #reference>
+                <el-button link type="danger" size="small">取消任务</el-button>
+              </template>
+            </el-popconfirm>
+            <el-popconfirm v-if="t.status==='done'||t.status==='failed'" title="确定删除记录？" confirm-button-text="删除" cancel-button-text="保留" @confirm="del(t)">
+              <template #reference>
+                <el-button link type="danger" size="small">删除记录</el-button>
+              </template>
+            </el-popconfirm>
+          </div>
+        </div>
+      </template>
+
+      <div v-if="!filteredTasks.length" class="ex-empty">
+        <div class="ex-empty__icon">📤</div>
+        <div class="ex-empty__title">暂无导出任务</div>
+        <div class="ex-empty__desc">点击「新建导出」创建首个异步导出任务</div>
+      </div>
+    </template>
+
+    <!-- ==================== 下载中心 ==================== -->
+    <template v-else>
+      <div class="ex-toolbar">
+        <el-select v-model="dlFilter" placeholder="类型" style="width:140px" clearable>
+          <el-option label="全部" value="" />
+          <el-option label="数据集导出" value="export" />
+          <el-option label="模板/标签" value="template" />
+          <el-option label="审计日志" value="audit" />
+        </el-select>
+        <el-input v-model="dlSearch" placeholder="搜索文件名" clearable prefix-icon="Search" style="width:280px" />
+        <div class="ex-toolbar__right">
+          <el-button @click="ElMessage.info('原型示意：清理过期文件')">清理过期</el-button>
+        </div>
+      </div>
+
+      <template v-for="f in filteredDownloads" :key="f.id">
+        <div class="ex-card">
+          <div class="ex-card__head">
+            <span class="kab-pill kab-pill--ok">{{ f.typeLabel }}</span>
+            <span style="font-size:13.5px;font-weight:600;color:#1e2434">{{ f.name }}</span>
+          </div>
+          <div class="ex-card__body">
+            <div class="ex-row"><span class="ex-row__k">文件大小</span><span class="ex-row__v">{{ f.size }}</span></div>
+            <div class="ex-row"><span class="ex-row__k">生成时间</span><span class="ex-row__v">{{ f.createdAt }}</span></div>
+            <div class="ex-row"><span class="ex-row__k">有效期至</span><span class="ex-row__v">{{ f.expiresAt }}</span></div>
+            <div class="ex-row"><span class="ex-row__k">下载次数</span><span class="ex-row__v">{{ f.downloads }}</span></div>
+            <div class="ex-row"><span class="ex-row__k">来源任务</span><span class="ex-row__v">{{ f.source || '—' }}</span></div>
+          </div>
+          <div class="ex-card__foot">
+            <el-button type="primary" size="small" @click="dl(f)">下载</el-button>
+            <el-button link size="small" @click="copyUrl(f)">复制链接</el-button>
+            <el-button link size="small" @click="share(f)">分享</el-button>
+            <div class="kab-spacer"></div>
+            <el-popconfirm title="删除文件？" confirm-button-text="删除" cancel-button-text="保留" @confirm="delDl(f)">
+              <template #reference>
+                <el-button link type="danger" size="small">删除</el-button>
+              </template>
+            </el-popconfirm>
+          </div>
+        </div>
+      </template>
+
+      <div v-if="!filteredDownloads.length" class="ex-empty">
+        <div class="ex-empty__icon">⬇</div>
+        <div class="ex-empty__title">下载中心暂无文件</div>
+        <div class="ex-empty__desc">完成的导出任务会自动出现在此，支持预签名链接分享</div>
+      </div>
+    </template>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/vue@3.4.21/dist/vue.global.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/element-plus@2.7.6/dist/index.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/element-plus@2.7.6/dist/locale/zh-cn.min.js"></script>
+<script src="./assets/mock.js"></script>
+
+<script>
+const { createApp, ref, computed } = Vue;
+const app = createApp({
+  setup() {
+    const Auth = window.KAB_AUTH;
+    if (!Auth.guardOrRedirect()) return {};
+    const M = window.KAB_MOCK;
+    const tab = ref('tasks');
+    const statusFilter = ref('');
+    const search = ref('');
+    const dlFilter = ref('');
+    const dlSearch = ref('');
+
+    const tasks = ref([
+      { id: 'EXP-042', dataset: '机器人抓取-2026Q1', episodes: 128, formats: ['COCO', 'JSONL', '3D轨迹', '传感器融合'], mainFormat: 'COCO', status: 'done', progress: 100, owner: '李管理', createdAt: '2026-01-12 14:22', split: 'train/val/test', filter: 'scene ∈ {sc_01..sc_12}', eta: '已完成', error: null },
+      { id: 'EXP-041', dataset: '灵巧手抓取-2025Q4', episodes: 96, formats: ['COCO', 'JSONL'], mainFormat: 'COCO', status: 'running', progress: 67, owner: '王管理', createdAt: '2026-01-11 09:15', split: 'train/val', filter: '优先级 P0', eta: '预计 3min', error: null },
+      { id: 'EXP-040', dataset: '室内导航-2026Q1', episodes: 64, formats: ['JSONL', '3D轨迹'], mainFormat: 'JSONL', status: 'failed', progress: 42, owner: '李管理', createdAt: '2026-01-10 16:40', split: 'train', filter: '无', eta: '失败', error: 'JSONL 写入超时：Episode ep_0037 帧数不一致' }
+    ]);
+
+    const downloads = ref([
+      { id: 'DL-20260112-001', name: '机器人抓取-2026Q1_COCO.zip', type: 'export', typeLabel: '数据集导出', size: '1.42 GB', createdAt: '2026-01-12 14:25', expiresAt: '2026-01-19 14:25', downloads: 3, source: 'EXP-042' },
+      { id: 'DL-20260112-002', name: '机器人抓取-2026Q1_JSONL.zip', type: 'export', typeLabel: '数据集导出', size: '380 MB', createdAt: '2026-01-12 14:26', expiresAt: '2026-01-19 14:26', downloads: 1, source: 'EXP-042' },
+      { id: 'DL-20260111-003', name: '灵巧手抓取-2025Q4_JSONL.zip', type: 'export', typeLabel: '数据集导出', size: '290 MB', createdAt: '2026-01-11 09:18', expiresAt: '2026-01-18 09:18', downloads: 5, source: 'EXP-041' },
+      { id: 'DL-20260110-004', name: '标签体系_v3.json', type: 'template', typeLabel: '标签体系', size: '48 KB', createdAt: '2026-01-10 11:00', expiresAt: '2026-07-10 11:00', downloads: 12, source: '—' },
+      { id: 'DL-20260109-005', name: '操作审计_2026-01.zip', type: 'audit', typeLabel: '审计日志', size: '12.4 MB', createdAt: '2026-01-09 23:59', expiresAt: '2026-02-08 23:59', downloads: 2, source: '—' }
+    ]);
+
+    const filteredTasks = computed(() => {
+      const kw = search.value.trim().toLowerCase();
+      return tasks.value.filter(t => {
+        const okSt = !statusFilter.value || t.status === statusFilter.value;
+        const okKw = !kw || t.id.toLowerCase().includes(kw) || t.dataset.toLowerCase().includes(kw) || t.formats.some(f=>f.toLowerCase().includes(kw));
+        return okSt && okKw;
+      });
+    });
+
+    const filteredDownloads = computed(() => {
+      const kw = dlSearch.value.trim().toLowerCase();
+      return downloads.value.filter(f => {
+        const okTy = !dlFilter.value || f.type === dlFilter.value;
+        const okKw = !kw || f.name.toLowerCase().includes(kw) || f.id.toLowerCase().includes(kw);
+        return okTy && okKw;
+      });
+    });
+
+    function statusLabel(s) { return {queued:'排队中',running:'生成中',done:'已完成',failed:'失败'}[s]; }
+    function statusPill(s) { return {queued:'kab-pill--muted',running:'kab-pill--p1',done:'kab-pill--ok',failed:'kab-pill--err'}[s]; }
+    function newExport() { ElMessage.info('原型示意：打开导出向导（选择数据集/格式/切分/筛选）'); }
+    function refresh() { ElMessage.success('已刷新'); }
+    function download(t) { ElMessage.success(`开始下载 ${t.id}（预签名 URL，7 天有效）`); }
+    function retry(t) { t.status = 'running'; t.progress = 0; ElMessage.success('已重试'); }
+    function details(t) { ElMessage.info(`${t.id} 详情：${t.formats.join(', ')} · ${t.split} · ${t.filter}`); }
+    function cancel(t) { t.status = 'failed'; t.error = '用户取消'; ElMessage.warning('已取消'); }
+    function del(t) { tasks.value = tasks.value.filter(x=>x!==t); ElMessage.success('已删除记录'); }
+    function dl(f) { ElMessage.success(`下载 ${f.name}（预签名 URL）`); }
+    function copyUrl(f) { ElMessage.success('已复制预签名下载链接到剪贴板'); }
+    function share(f) { ElMessage.info('原型示意：生成分享链接（可设密码/有效期）'); }
+    function delDl(f) { downloads.value = downloads.value.filter(x=>x!==f); ElMessage.success('已删除文件'); }
+
+    return {M,tab,statusFilter,search,dlFilter,dlSearch,tasks,downloads,filteredTasks,filteredDownloads,
+            statusLabel,statusPill,newExport,refresh,download,retry,details,cancel,del,dl,copyUrl,share,delDl};
+  }
+});
+app.use(ElementPlus, { locale: ElementPlusLocaleZhCn });
+app.mount('#app');
+</script>
+</body>
+</html>

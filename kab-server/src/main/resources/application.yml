@@ -1,0 +1,176 @@
+# ==============================================================================
+# Kab 具身智能数据标注平台 · 后端主配置
+#
+# 约定：所有环境相关项一律外部化（环境变量 / .env），不在本文件写死生产值。
+# 设计依据：docs/design/02.整体架构设计.md §4.2（application.yml 全环境变量外部化）
+#           docs/design/04.API接口设计.md §1.8（OpenAPI 访问入口）
+# ==============================================================================
+server:
+  port: ${SERVER_PORT:3001}
+  shutdown: graceful
+  compression:
+    enabled: true
+    mime-types: text/html,text/css,application/javascript,application/json,image/svg+xml,application/wasm
+  error:
+    include-message: never
+    include-stacktrace: never
+    include-binding-errors: never
+
+spring:
+  application:
+    name: kab-server
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dev}
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+  jackson:
+    # 时间统一 ISO-8601 UTC（04 文档 §1.6）；LocalDateTime 的 Z 后缀由 JacksonConfig 处理
+    time-zone: UTC
+    default-property-inclusion: non_null
+    serialization:
+      write-dates-as-timestamps: false
+
+  # ------------------------------------------------------------------ MySQL
+  datasource:
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3307}/${MYSQL_DATABASE:kab}?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC&useSSL=false&allowPublicKeyRetrieval=true&rewriteBatchedStatements=true
+    username: ${MYSQL_USERNAME:root}
+    password: ${MYSQL_PASSWORD:kab_root_password}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      pool-name: kab-web-pool
+      maximum-pool-size: ${DB_POOL_MAX:20}
+      minimum-idle: ${DB_POOL_MIN_IDLE:5}
+      connection-timeout: 30000
+      idle-timeout: 600000
+      max-lifetime: 1800000
+      connection-test-query: SELECT 1
+
+  # ------------------------------------------------------------------ Flyway
+  flyway:
+    enabled: ${FLYWAY_ENABLED:true}
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+    validate-on-migrate: true
+
+  # ------------------------------------------------------------------ Redis
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6380}
+      password: ${REDIS_PASSWORD:kab_redis_password}
+
+  # ------------------------------------------------------------------ RabbitMQ
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5673}
+    username: ${RABBITMQ_USERNAME:kab}
+    password: ${RABBITMQ_PASSWORD:kab_rabbit_password}
+    virtual-host: ${RABBITMQ_VHOST:kab}
+    connection-timeout: 10s
+    publisher-confirm-type: correlated
+    publisher-returns: true
+
+# --------------------------------------------------------------- MyBatis-Plus
+mybatis-plus:
+  mapper-locations: classpath*:/mapper/**/*.xml
+  type-aliases-package: com.kab.module.*.entity
+  configuration:
+    map-underscore-to-camel-case: true
+    cache-enabled: false
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+  global-config:
+    banner: false
+    db-config:
+      id-type: auto
+      # 软删除仅对含 is_deleted 字段的实体生效（03 文档 category 表）
+      logic-delete-field: isDeleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+  # 说明：故意不注册分页插件——决策 5/13 禁止 LIMIT offset 分页，列表一律游标分页
+
+# ------------------------------------------------------------------- 平台配置
+kab:
+  jwt:
+    secret: ${JWT_SECRET:kab-dev-only-jwt-secret-key-please-override-in-production}
+    issuer: ${JWT_ISSUER:kab-server}
+    access-ttl: ${JWT_ACCESS_TTL:PT2H}
+    refresh-ttl: ${JWT_REFRESH_TTL:P7D}
+    refresh-cookie-name: ${JWT_REFRESH_COOKIE_NAME:kab_refresh_token}
+    refresh-cookie-path: ${JWT_REFRESH_COOKIE_PATH:/api/v1/auth}
+    refresh-cookie-secure: ${JWT_REFRESH_COOKIE_SECURE:false}
+    refresh-cookie-same-site: ${JWT_REFRESH_COOKIE_SAME_SITE:Lax}
+    expose-refresh-token-in-body: ${JWT_EXPOSE_REFRESH_TOKEN_IN_BODY:false}
+
+  storage:
+    endpoint: ${S3_ENDPOINT:http://localhost:9002}
+    access-key: ${S3_ACCESS_KEY:kab_admin}
+    secret-key: ${S3_SECRET_KEY:kab_super_secret_password}
+    region: ${S3_REGION:us-east-1}
+    presign-ttl: ${S3_PRESIGN_TTL:PT15M}
+    buckets:
+      raw: ${S3_BUCKET_RAW:kab-raw}
+      pointcloud: ${S3_BUCKET_POINTCLOUD:kab-pointcloud}
+      models: ${S3_BUCKET_MODELS:kab-models}
+      exports: ${S3_BUCKET_EXPORTS:kab-exports}
+      archive: ${S3_BUCKET_ARCHIVE:kab-archive}
+
+  seed-admin:
+    enabled: ${SEED_ADMIN_ENABLED:true}
+    username: ${SEED_ADMIN_USERNAME:admin}
+    password: ${SEED_ADMIN_PASSWORD:Kab@2026}
+    display-name: ${SEED_ADMIN_DISPLAY_NAME:系统管理员}
+    email: ${SEED_ADMIN_EMAIL:admin@kab.local}
+    project-name: ${SEED_ADMIN_PROJECT_NAME:默认项目}
+
+  datasource:
+    async:
+      url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3307}/${MYSQL_DATABASE:kab}?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC&useSSL=false&allowPublicKeyRetrieval=true
+      username: ${MYSQL_USERNAME:root}
+      password: ${MYSQL_PASSWORD:kab_root_password}
+      pool-name: kab-async-pool
+      maximum-pool-size: ${ASYNC_POOL_MAX:10}
+      minimum-idle: ${ASYNC_POOL_MIN_IDLE:2}
+      connection-timeout: 30000
+      max-lifetime: 900000
+
+  async:
+    consumer:
+      core-pool-size: ${MQ_CONSUMER_CORE_POOL:4}
+      max-pool-size: ${MQ_CONSUMER_MAX_POOL:8}
+      queue-capacity: ${MQ_CONSUMER_QUEUE_CAPACITY:256}
+      keep-alive-seconds: 60
+      thread-name-prefix: kab-consumer-
+
+  web:
+    # 前端 SPA 静态资源位置：容器内为 /app/static，开发态由 Vite dev server 提供
+    static-locations: ${WEB_STATIC_LOCATIONS:classpath:/static/}
+
+# ------------------------------------------------------------------- OpenAPI
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    disable-swagger-default-url: true
+
+# ------------------------------------------------------------------- 运维探针
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: when-authorized
+      probes:
+        enabled: true
+
+logging:
+  level:
+    root: ${LOG_LEVEL_ROOT:INFO}
+    com.kab: DEBUG
+    org.apache.ibatis: DEBUG
+    com.fasterxml.jackson.databind: DEBUG
+    com.fasterxml.jackson.core: DEBUG
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %5p [%X{traceId:-}] %-40.40logger{39} : %m%n"

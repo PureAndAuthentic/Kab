@@ -1,0 +1,79 @@
+// Kab 具身智能数据标注平台 · 设计令牌
+// 设计依据：prototype/assets/app.css 变量体系
+
+// Color palette (品牌色 - 蓝紫渐变系)
+$kab-primary: #4f46e5;           // Indigo-600
+$kab-primary-light: #6366f1;     // Indigo-500
+$kab-primary-dark: #3730a3;      // Indigo-700
+$kab-primary-contrast: #ffffff;
+
+$kab-success: #10b981;           // Emerald-500
+$kab-warning: #f59e0b;           // Amber-500
+$kab-danger: #ef4444;            // Red-500
+$kab-info: #06b6d4;              // Cyan-500
+
+// Neutral palette
+$kab-bg-primary: #0f172a;        // Slate-950 (主背景 - 深色模式)
+$kab-bg-secondary: #1e293b;      // Slate-800 (卡片/侧边栏)
+$kab-bg-tertiary: #334155;       // Slate-700 (悬停/边框)
+$kab-bg-hover: #475569;          // Slate-600
+
+$kab-text-primary: #f8fafc;      // Slate-50
+$kab-text-secondary: #cbd5e1;    // Slate-300
+$kab-text-muted: #94a3b8;        // Slate-400
+$kab-text-disabled: #64748b;     // Slate-500
+
+$kab-border-color: #334155;      // Slate-700
+$kab-border-light: #475569;      // Slate-600
+
+// Spacing scale (4px base)
+$kab-space-xs: 4px;
+$kab-space-sm: 8px;
+$kab-space-md: 16px;
+$kab-space-lg: 24px;
+$kab-space-xl: 32px;
+$kab-space-2xl: 48px;
+
+// Border radius
+$kab-radius-sm: 4px;
+$kab-radius-md: 8px;
+$kab-radius-lg: 12px;
+$kab-radius-full: 9999px;
+
+// Shadows
+$kab-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+$kab-shadow-md: 0 4px 6px rgba(0, 0, 0, 0.4);
+$kab-shadow-lg: 0 10px 15px rgba(0, 0, 0, 0.4);
+$kab-shadow-glow: 0 0 20px rgba(79, 70, 229, 0.3);
+
+// Transitions
+$kab-transition-fast: 150ms ease;
+$kab-transition-normal: 250ms ease;
+$kab-transition-slow: 350ms ease;
+
+// Z-index layers
+$kab-z-dropdown: 100;
+$kab-z-sticky: 200;
+$kab-z-modal: 1000;
+$kab-z-popover: 1100;
+$kab-z-toast: 1200;
+$kab-z-tooltip: 1300;
+
+// Layout dimensions
+$kab-header-height: 56px;
+$kab-sidebar-width: 260px;
+$kab-sidebar-collapsed-width: 64px;
+
+// Breakpoints
+$kab-breakpoint-sm: 640px;
+$kab-breakpoint-md: 768px;
+$kab-breakpoint-lg: 1024px;
+$kab-breakpoint-xl: 1280px;
+$kab-breakpoint-2xl: 1536px;
+
+// Element Plus theme override hooks
+$--color-primary: $kab-primary !default;
+$--color-success: $kab-success !default;
+$--color-warning: $kab-warning !default;
+$--color-danger: $kab-danger !default;
+$--color-info: $kab-info !default;

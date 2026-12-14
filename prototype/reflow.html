@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>回流标注 · Kab 原型</title>
+<link rel="stylesheet" href="https://cdn.staticfile.org/element-plus/2.7.6/index.css" />
+<link rel="stylesheet" href="./assets/app.css" />
+<!-- 认证工具 -->
+<script src="./assets/auth.js"></script>
+<style>
+  html, body { height: 100%; overflow: hidden; }
+  .rf { display: flex; flex-direction: column; height: 100vh; background: var(--kab-bg); }
+  .rf-head { flex: 0 0 56px; display: flex; align-items: center; gap: 12px; background: #fff; border-bottom: 1px solid var(--kab-border); padding: 0 18px; }
+  .rf-head__title { font-size: 16px; font-weight: 650; color: #1e2434; }
+  .rf-body { flex: 1; padding: 16px 18px 20px; overflow-y: auto; }
+  .rf-toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+  .rf-toolbar__right { margin-left: auto; display: flex; gap: 8px; }
+
+  /* 统计卡片 */
+  .rf-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
+  .rf-stat { background: #fff; border: 1px solid var(--kab-border); border-radius: var(--kab-radius); padding: 13px 16px; }
+  .rf-stat__k { font-size: 12px; color: #8b93a7; }
+  .rf-stat__v { font-size: 21px; font-weight: 650; color: #1e2434; margin-top: 4px; }
+  .rf-stat__v--warn { color: var(--kab-warning); }
+
+  /* 回流卡片 */
+  .rf-card { background: #fff; border: 1px solid var(--kab-border); border-radius: var(--kab-radius); margin-bottom: 14px; overflow: hidden; }
+  .rf-card__head { display: flex; align-items: center; gap: 12px; padding: 13px 16px; border-bottom: 1px solid var(--kab-border); background: #fbfcfe; }
+  .rf-card__id { font-family: ui-monospace, Consolas, monospace; font-size: 13.5px; font-weight: 600; color: #1e2434; }
+  .rf-card__info { flex: 1; }
+  .rf-card__meta { font-size: 12px; color: #8b93a7; display: flex; gap: 12px; flex-wrap: wrap; }
+  .rf-card__body { padding: 14px 16px; }
+  .rf-progress { height: 6px; border-radius: 3px; background: #eef0f5; overflow: hidden; margin: 8px 0; }
+  .rf-progress > i { display: block; height: 100%; background: var(--kab-primary); border-radius: 3px; transition: width .3s; }
+  .rf-progress.is-done > i { background: var(--kab-success); }
+  .rf-card__foot { display: flex; align-items: center; gap: 8px; padding: 9px 16px; border-top: 1px solid var(--kab-border); background: #fbfcfe; font-size: 12px; color: #6b7488; }
+
+  /* 溯源链 */
+  .rf-trace { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: #5b6478; flex-wrap: wrap; }
+  .rf-trace__node { padding: 5px 10px; border-radius: 6px; background: #f0f2f7; }
+  .rf-trace__node.is-hl { background: var(--kab-primary-soft); color: var(--kab-primary); font-weight: 600; }
+  .rf-trace__arrow { color: #c3c9d6; }
+</style>
+</head>
+<body>
+<div id="app" class="rf">
+  <div class="rf-head">
+    <div class="rf-head__title">回流标注</div>
+    <div class="rf-head__meta" style="font-size:12.5px;color:#98a0b3">混合触发：指标阈值自动预警 + 人工确认，形成数据质量迭代闭环</div>
+    <div class="kab-spacer"></div>
+    <el-button type="primary" @click="ElMessage.info('原型示意：从实验详情发起回流')">+ 手动发起回流</el-button>
+  </div>
+  <div class="rf-body">
+    <!-- 统计卡片 -->
+    <div class="rf-stats">
+      <div class="rf-stat"><div class="rf-stat__k">回流任务总数</div><div class="rf-stat__v">{{ M.reflows.length }}</div></div>
+      <div class="rf-stat"><div class="rf-stat__k">待确认</div><div class="rf-stat__v rf-stat__v--warn">{{ countBy('待确认') }}</div></div>
+      <div class="rf-stat"><div class="rf-stat__k">回流标注中</div><div class="rf-stat__v">{{ countBy('回流中') }}</div></div>
+      <div class="rf-stat"><div class="rf-stat__k">已完成</div><div class="rf-stat__v">{{ countBy('已完成') }}</div></div>
+    </div>
+
+    <!-- 工具栏 -->
+    <div class="rf-toolbar">
+      <el-select v-model="statusFilter" placeholder="状态" style="width:140px" clearable>
+        <el-option label="全部" value="" />
+        <el-option label="待确认" value="待确认" />
+        <el-option label="回流中" value="回流中" />
+        <el-option label="已完成" value="已完成" />
+      </el-select>
+      <el-select v-model="modeFilter" placeholder="回流模式" style="width:140px" clearable>
+        <el-option label="全部" value="" />
+        <el-option label="全量" value="FULL" />
+        <el-option label="切片" value="SLICE" />
+        <el-option label="按类别" value="BY_CATEGORY" />
+      </el-select>
+      <el-input v-model="search" placeholder="搜索回流 ID / 实验 / 数据集" clearable prefix-icon="Search" style="width:280px" />
+      <div class="rf-toolbar__right">
+        <el-button @click="refresh">刷新</el-button>
+      </div>
+    </div>
+
+    <!-- 回流卡片列表 -->
+    <template v-for="r in filtered" :key="r.id">
+      <div class="rf-card">
+        <div class="rf-card__head">
+          <span class="rf-card__id">{{ r.id }}</span>
+          <span class="kab-pill" :class="statusPill(r.status)">{{ r.statusLabel }}</span>
+          <div class="rf-card__info">
+            <div class="rf-card__meta">
+              <span>实验 <b>{{ r.experimentId }}</b></span>
+              <span>{{ r.dataset }}</span>
+              <span>任务 {{ r.taskCount }} 个</span>
+            </div>
+          </div>
+        </div>
+        <div class="rf-card__body">
+          <!-- 溯源链 -->
+          <div class="rf-trace" style="margin-bottom:12px">
+            <span class="rf-trace__node">实验 {{ r.experimentId }}</span>
+            <span class="rf-trace__arrow">→</span>
+            <span class="rf-trace__node is-hl">{{ r.triggerTypeLabel }}</span>
+            <span class="rf-trace__arrow">→</span>
+            <span class="rf-trace__node">{{ r.reflowModeLabel }}回流</span>
+            <span class="rf-trace__arrow">→</span>
+            <span class="rf-trace__node">源版本 {{ r.sourceVersion }}</span>
+            <template v-if="r.targetVersion !== '—'">
+              <span class="rf-trace__arrow">→</span>
+              <span class="rf-trace__node is-hl">目标版本 {{ r.targetVersion }}</span>
+            </template>
+            <template v-else>
+              <span class="rf-trace__arrow">→</span>
+              <span class="rf-trace__node" style="border:1px dashed var(--kab-border-strong);background:#fff">待发布</span>
+            </template>
+          </div>
+
+          <!-- 进度 -->
+          <div class="rf-progress" :class="{ 'is-done': r.progress === 100 }"><i :style="{ width: r.progress + '%' }"></i></div>
+          <div style="font-size:12px;color:#8b93a7;display:flex;justify-content:space-between">
+            <span>{{ r.progress }}%</span>
+            <span v-if="r.alertCategories">低分类别：{{ r.alertCategories.join('、') }}</span>
+          </div>
+        </div>
+        <div class="rf-card__foot">
+          <span>{{ r.createdAt }} · {{ r.createdBy }}</span>
+          <span v-if="r.confirmedBy !== '—'">· 确认人 {{ r.confirmedBy }}</span>
+          <div class="kab-spacer"></div>
+          <template v-if="r.status === '待确认'">
+            <el-button size="small" @click="ElMessage.info('原型示意：查看预警详情与低分切片')">查看预警</el-button>
+            <el-button size="small" type="primary" @click="confirmReflow(r)">确认回流</el-button>
+          </template>
+          <template v-else-if="r.status === '回流中'">
+            <el-button size="small" @click="ElMessage.info('原型示意：查看回流任务池')">查看任务</el-button>
+            <el-button size="small" type="warning" plain @click="ElMessage.info('原型示意：暂停回流')">暂停</el-button>
+          </template>
+          <template v-else>
+            <el-button size="small" type="primary" @click="ElMessage.info('原型示意：发布目标版本（B 类标注切片）')">发布新版本</el-button>
+            <el-button size="small" @click="ElMessage.info('原型示意：查看回流溯源')">溯源</el-button>
+          </template>
+        </div>
+      </div>
+    </template>
+
+    <div v-if="!filtered.length" class="tp-empty">
+      <div class="tp-empty__icon">♻</div>
+      <div class="tp-empty__title">暂无回流任务</div>
+      <div class="tp-empty__desc">当实验指标跌破阈值时自动预警，确认后生成回流标注任务</div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/vue@3.4.21/dist/vue.global.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/element-plus@2.7.6/dist/index.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/element-plus@2.7.6/dist/locale/zh-cn.min.js"></script>
+<script src="./assets/mock.js"></script>
+
+<script>
+const { createApp, ref, computed } = Vue;
+const app = createApp({
+  setup() {
+    const Auth = window.KAB_AUTH;
+    if (!Auth.guardOrRedirect()) return {};
+    const M = window.KAB_MOCK;
+    const statusFilter = ref('');
+    const modeFilter = ref('');
+    const search = ref('');
+
+    const filtered = computed(() => {
+      const kw = search.value.trim().toLowerCase();
+      return M.reflows.filter(r => {
+        const okSt = !statusFilter.value || r.status === statusFilter.value;
+        const okMode = !modeFilter.value || r.reflowMode === modeFilter.value;
+        const okKw = !kw || r.id.toLowerCase().includes(kw) || r.experimentId.toLowerCase().includes(kw) || r.dataset.toLowerCase().includes(kw);
+        return okSt && okMode && okKw;
+      });
+    });
+
+    function countBy(status) { return M.reflows.filter(r => r.status === status).length; }
+    function statusPill(s) { return { '待确认': 'kab-pill--warn', '回流中': 'kab-pill--p1', '已完成': 'kab-pill--ok' }[s]; }
+    function refresh() { ElMessage.success('已刷新'); }
+    function confirmReflow(r) {
+      r.status = '回流中';
+      r.statusLabel = '回流标注中';
+      r.progress = 5;
+      r.confirmedBy = '当前用户';
+      ElMessage.success(`已确认回流 ${r.id}，生成 ${r.taskCount} 个标注任务`);
+    }
+
+    return { M, statusFilter, modeFilter, search, filtered, countBy, statusPill, refresh, confirmReflow };
+  }
+});
+app.use(ElementPlus, { locale: ElementPlusLocaleZhCn });
+app.mount('#app');
+</script>
+</body>
+</html>

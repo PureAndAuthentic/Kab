@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>版本管理 · Kab 原型</title>
+<link rel="stylesheet" href="https://cdn.staticfile.org/element-plus/2.7.6/index.css" />
+<link rel="stylesheet" href="./assets/app.css" />
+<!-- 认证工具 -->
+<script src="./assets/auth.js"></script>
+<style>
+  html, body { height: 100%; overflow: hidden; }
+  .ve { display: flex; flex-direction: column; height: 100vh; background: var(--kab-bg); }
+  .ve-head { flex: 0 0 56px; display: flex; align-items: center; gap: 12px; background: #fff; border-bottom: 1px solid var(--kab-border); padding: 0 18px; }
+  .ve-head__title { font-size: 16px; font-weight: 650; color: #1e2434; }
+  .ve-body { flex: 1; padding: 16px 18px 20px; overflow-y: auto; }
+  .ve-toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+  .ve-toolbar__right { margin-left: auto; display: flex; gap: 8px; }
+
+  /* 类型标签页 */
+  .ve-type-tabs { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+  .ve-type-tab { display: flex; align-items: center; gap: 7px; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--kab-border); background: #fff; cursor: pointer; font-size: 12.5px; color: #5b6478; transition: all .16s; }
+  .ve-type-tab:hover { border-color: var(--kab-primary); }
+  .ve-type-tab.is-on { border-color: var(--kab-primary); background: var(--kab-primary-soft); color: var(--kab-primary); font-weight: 600; }
+  .ve-type-tab__badge { font-size: 10px; padding: 1px 7px; border-radius: 10px; background: #eef0f5; color: #8b93a7; }
+  .ve-type-tab.is-on .ve-type-tab__badge { background: #fff; color: var(--kab-primary); }
+
+  /* 版本卡片 */
+  .ve-card { background: #fff; border: 1px solid var(--kab-border); border-radius: var(--kab-radius); margin-bottom: 14px; overflow: hidden; }
+  .ve-card__head { display: flex; align-items: center; gap: 12px; padding: 13px 16px; border-bottom: 1px solid var(--kab-border); background: #fbfcfe; }
+  .ve-card__icon { width: 36px; height: 36px; flex: 0 0 36px; border-radius: 9px; display: grid; place-items: center; font-size: 17px; }
+  .ve-card__info { flex: 1; }
+  .ve-card__name { font-size: 14px; font-weight: 600; color: #1e2434; }
+  .ve-card__meta { font-size: 12px; color: #8b93a7; margin-top: 3px; display: flex; gap: 12px; flex-wrap: wrap; }
+  .ve-card__body { padding: 14px 16px; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px 16px; }
+  .ve-kv__k { font-size: 11.5px; color: #8b93a7; }
+  .ve-kv__v { font-size: 13px; color: #2a3145; font-weight: 500; margin-top: 2px; word-break: break-all; }
+  .ve-card__foot { display: flex; align-items: center; gap: 8px; padding: 9px 16px; border-top: 1px solid var(--kab-border); background: #fbfcfe; font-size: 12px; color: #6b7488; }
+
+  /* 血缘链文字 */
+  .ve-lineage { font-size: 12px; color: #8b93a7; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .ve-lineage b { color: var(--kab-primary); font-weight: 600; }
+
+  /* 发布弹窗步骤 */
+  .ve-pub-type { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+  .ve-pub-type__opt { border: 1.5px solid var(--kab-border); border-radius: 10px; padding: 12px; cursor: pointer; text-align: center; transition: all .16s; }
+  .ve-pub-type__opt:hover { border-color: var(--kab-primary); }
+  .ve-pub-type__opt.is-on { border-color: var(--kab-primary); background: var(--kab-primary-soft); box-shadow: 0 0 0 3px rgba(47,107,255,.10); }
+  .ve-pub-type__key { font-size: 18px; font-weight: 700; color: var(--kab-primary); }
+  .ve-pub-type__label { font-size: 11.5px; color: #5b6478; margin-top: 5px; line-height: 1.4; }
+</style>
+</head>
+<body>
+<div id="app" class="ve">
+  <div class="ve-head">
+    <div class="ve-head__title">版本管理</div>
+    <div class="kab-spacer"></div>
+    <el-button type="primary" @click="openPublish">+ 发布版本</el-button>
+  </div>
+  <div class="ve-body">
+    <!-- 类型标签页 -->
+    <div class="ve-type-tabs">
+      <div class="ve-type-tab" :class="{ 'is-on': typeFilter === '' }" @click="typeFilter = ''">
+        全部 <span class="ve-type-tab__badge">{{ M.versions.length }}</span>
+      </div>
+      <div v-for="t in M.versionTypes" :key="t.key" class="ve-type-tab" :class="{ 'is-on': typeFilter === t.key }" @click="typeFilter = t.key">
+        {{ t.key }} · {{ t.label }} <span class="ve-type-tab__badge">{{ typeCount(t.key) }}</span>
+      </div>
+    </div>
+
+    <!-- 工具栏 -->
+    <div class="ve-toolbar">
+      <el-input v-model="search" placeholder="搜索版本号 / 名称 / 数据集" clearable prefix-icon="Search" style="width:280px" />
+      <el-select v-model="visibilityFilter" placeholder="可见性" style="width:140px" clearable>
+        <el-option label="全部" value="" />
+        <el-option label="私有" value="PRIVATE" />
+        <el-option label="项目共享" value="PROJECT_SHARED" />
+        <el-option label="跨项目公开" value="CROSS_PROJECT_PUBLIC" />
+      </el-select>
+      <el-select v-model="statusFilter" placeholder="状态" style="width:120px" clearable>
+        <el-option label="全部" value="" />
+        <el-option label="启用" value="ACTIVE" />
+        <el-option label="已归档" value="ARCHIVED" />
+      </el-select>
+      <div class="ve-toolbar__right">
+        <el-button @click="refresh">刷新</el-button>
+      </div>
+    </div>
+
+    <!-- 版本卡片列表 -->
+    <template v-for="v in filtered" :key="v.id">
+      <div class="ve-card">
+        <div class="ve-card__head">
+          <div class="ve-card__icon" :style="{ background: typeColor(v.type), color: '#fff' }">{{ v.type }}</div>
+          <div class="ve-card__info">
+            <div class="ve-card__name">
+              <span class="kab-mono" style="color:var(--kab-primary)">{{ v.versionNo }}</span>
+              <span style="margin-left:8px">{{ v.name }}</span>
+            </div>
+            <div class="ve-card__meta">
+              <span>{{ v.typeLabel }}</span>
+              <span>{{ v.projectName }}</span>
+              <span class="kab-pill" :class="visibilityPill(v.visibility)">{{ v.visibilityLabel }}</span>
+              <span class="kab-pill" :class="statusPill(v.status)">{{ v.statusLabel }}</span>
+            </div>
+          </div>
+          <div style="display:flex;gap:6px">
+            <el-button link type="primary" size="small" @click="traceLineage(v)">血缘追溯</el-button>
+            <el-button link size="small" @click="ElMessage.info('原型示意：查看版本详情')">详情</el-button>
+            <template v-if="v.status === 'ARCHIVED'">
+              <el-button link type="warning" size="small" @click="restore(v)">恢复</el-button>
+            </template>
+            <template v-else>
+              <el-popconfirm title="确定归档？" confirm-button-text="归档" cancel-button-text="取消" @confirm="archive(v)">
+                <template #reference>
+                  <el-button link type="danger" size="small">归档</el-button>
+                </template>
+              </el-popconfirm>
+            </template>
+          </div>
+        </div>
+        <div class="ve-card__body">
+          <div v-if="v.type === 'A' || v.type === 'B'">
+            <div class="ve-kv__k">数据集</div>
+            <div class="ve-kv__v">{{ v.dataset }}</div>
+            <div class="ve-kv__k" style="margin-top:8px">模板 / 标定版本</div>
+            <div class="ve-kv__v">{{ v.templateVersion }} · {{ v.calibrationVersion }}</div>
+            <div class="ve-kv__k" style="margin-top:8px">切分</div>
+            <div class="ve-kv__v">{{ v.split }}</div>
+          </div>
+          <div v-if="v.type === 'C' || v.type === 'D'">
+            <div class="ve-kv__k">框架</div>
+            <div class="ve-kv__v">{{ v.framework }}</div>
+            <div class="ve-kv__k" style="margin-top:8px">权重路径</div>
+            <div class="ve-kv__v">{{ v.weightsPath }}</div>
+            <div class="ve-kv__k" style="margin-top:8px">超参</div>
+            <div class="ve-kv__v">{{ v.hyperparams }}</div>
+          </div>
+          <div v-if="v.type === 'E'">
+            <div class="ve-kv__k">提示词内容</div>
+            <div class="ve-kv__v" style="font-weight:400;color:#5b6478">{{ v.content }}</div>
+          </div>
+          <div>
+            <div class="ve-kv__k">血缘链</div>
+            <div class="ve-lineage" style="margin-top:4px">
+              <template v-for="(seg, i) in v.lineage.split(' → ')" :key="i">
+                <b v-if="seg !== '—'">{{ seg }}</b>
+                <span v-else>{{ seg }}</span>
+                <span v-if="i < v.lineage.split(' → ').length - 1" style="color:#c3c9d6">→</span>
+              </template>
+            </div>
+          </div>
+          <div v-if="v.reflow">
+            <div class="ve-kv__k">回流溯源</div>
+            <div class="ve-kv__v" style="font-size:12.5px">
+              来自 {{ v.reflow.sourceExperimentId }} · {{ v.reflow.triggerTypeLabel }} · {{ v.reflow.reflowModeLabel }}
+            </div>
+          </div>
+        </div>
+        <div class="ve-card__foot">
+          <span>创建于 {{ v.createdAt }}</span>
+          <span>·</span>
+          <span>{{ v.createdBy }}</span>
+          <span v-if="v.sha256">·</span>
+          <span v-if="v.sha256" class="kab-mono">SHA256 {{ v.sha256 }}</span>
+        </div>
+      </div>
+    </template>
+
+    <div v-if="!filtered.length" class="tp-empty">
+      <div class="tp-empty__icon">🧬</div>
+      <div class="tp-empty__title">暂无版本</div>
+      <div class="tp-empty__desc">点击「发布版本」创建首个版本</div>
+    </div>
+  </div>
+
+  <!-- 发布版本弹窗 -->
+  <el-dialog v-model="pubVisible" title="发布版本" width="660px">
+    <div style="font-size:13px;color:#6b7488;margin-bottom:14px">选择版本类型（发布后不可变更类型，版本号遵循 N3 语义化+实验标记规范）</div>
+    <div class="ve-pub-type">
+      <div v-for="t in M.versionTypes" :key="t.key" class="ve-pub-type__opt" :class="{ 'is-on': pubType === t.key }" @click="pubType = t.key">
+        <div class="ve-pub-type__key">{{ t.key }}</div>
+        <div class="ve-pub-type__label">{{ t.label }}</div>
+      </div>
+    </div>
+    <div v-if="pubType === 'A' || pubType === 'B'" style="margin-top:16px">
+      <el-form label-width="100px" size="small">
+        <el-form-item label="数据集"><el-select v-model="pubForm.dataset" style="width:100%"><el-option v-for="d in ['机器人抓取-2026Q1', '灵巧手抓取-2025Q4']" :key="d" :label="d" :value="d" /></el-select></el-form-item>
+        <el-form-item label="模板版本"><el-select v-model="pubForm.template" style="width:100%"><el-option label="抓取动作标注 v2" value="抓取动作标注 v2" /></el-select></el-form-item>
+        <el-form-item label="切分集合"><el-select v-model="pubForm.split" style="width:100%"><el-option v-for="s in ['train', 'train+val', 'train/val/test']" :key="s" :label="s" :value="s" /></el-select></el-form-item>
+        <el-form-item label="可见性"><el-radio-group v-model="pubForm.visibility"><el-radio label="PRIVATE">私有</el-radio><el-radio label="PROJECT_SHARED">项目共享</el-radio><el-radio label="CROSS_PROJECT_PUBLIC">跨项目公开</el-radio></el-radio-group></el-form-item>
+      </el-form>
+    </div>
+    <div v-else-if="pubType === 'C' || pubType === 'D'" style="margin-top:16px">
+      <el-form label-width="100px" size="small">
+        <el-form-item label="模型名称"><el-input v-model="pubForm.model" placeholder="如 GraspNet-Base 微调" /></el-form-item>
+        <el-form-item label="框架"><el-select v-model="pubForm.framework" style="width:100%"><el-option v-for="f in ['PyTorch', 'TensorFlow', 'TensorRT', 'ONNX']" :key="f" :label="f" :value="f" /></el-select></el-form-item>
+        <el-form-item label="权重文件"><el-input v-model="pubForm.weights" placeholder="s3://kab-models/....pth" /></el-form-item>
+        <el-form-item label="关联数据集"><el-select v-model="pubForm.dataset" style="width:100%"><el-option v-for="d in ['机器人抓取-2026Q1', '灵巧手抓取-2025Q4']" :key="d" :label="d" :value="d" /></el-select></el-form-item>
+        <el-form-item label="可见性"><el-radio-group v-model="pubForm.visibility"><el-radio label="PRIVATE">私有</el-radio><el-radio label="PROJECT_SHARED">项目共享</el-radio></el-radio-group></el-form-item>
+      </el-form>
+    </div>
+    <div v-else-if="pubType === 'E'" style="margin-top:16px">
+      <el-form label-width="100px" size="small">
+        <el-form-item label="提示词名称"><el-input v-model="pubForm.model" placeholder="如 抓取场景理解提示词" /></el-form-item>
+        <el-form-item label="内容"><el-input v-model="pubForm.content" type="textarea" :rows="4" placeholder="提示词全文" /></el-form-item>
+        <el-form-item label="可见性"><el-radio-group v-model="pubForm.visibility"><el-radio label="PRIVATE">私有</el-radio><el-radio label="PROJECT_SHARED">项目共享</el-radio></el-radio-group></el-form-item>
+      </el-form>
+    </div>
+    <template #footer>
+      <el-button @click="pubVisible = false">取消</el-button>
+      <el-button type="primary" @click="doPublish">发布（自动生成版本号）</el-button>
+    </template>
+  </el-dialog>
+
+  <!-- 血缘追溯抽屉 -->
+  <el-drawer v-model="traceVisible" size="520px" :title="traceVersion ? `${traceVersion.versionNo} 血缘全图` : ''" direction="rtl">
+    <div v-if="traceVersion" style="font-size:12.5px;color:#6b7488;margin-bottom:14px">DAG 血缘：展示版本上下游关联（数据集 → 模型 → 实验 → 回流）</div>
+    <div v-for="n in M.lineageGraph.nodes" :key="n.id" style="display:flex;align-items:center;gap:10px;padding:9px 12px;margin-bottom:8px;border:1px solid var(--kab-border);border-radius:8px;background:#fff">
+      <span style="width:10px;height:10px;border-radius:50%;flex:0 0 10px" :style="{ background: n.color }"></span>
+      <span style="flex:1;font-size:13px;color:#2a3145">{{ n.label }}</span>
+      <span style="font-size:11px;color:#8b93a7">{{ n.type }}</span>
+    </div>
+    <div class="kab-divider"></div>
+    <div style="font-size:12px">
+      <div v-for="e in M.lineageGraph.edges" :key="e.from + e.to" style="display:flex;align-items:center;gap:8px;padding:6px 0;color:#6b7488">
+        <span class="kab-mono" style="color:#2a3145">{{ e.from }}</span>
+        <span style="color:#c3c9d6">→</span>
+        <span class="kab-mono" style="color:#2a3145">{{ e.to }}</span>
+        <span class="kab-pill kab-pill--muted" style="margin-left:auto">{{ e.type }}</span>
+      </div>
+    </div>
+    <template #footer>
+      <div class="kab-flex">
+        <el-button size="small" @click="ElMessage.info('原型示意：导出血缘图（PNG/JSON）')">导出图</el-button>
+        <div class="kab-spacer"></div>
+        <el-button @click="traceVisible = false">关闭</el-button>
+      </div>
+    </template>
+  </el-drawer>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/vue@3.4.21/dist/vue.global.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/element-plus@2.7.6/dist/index.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/element-plus@2.7.6/dist/locale/zh-cn.min.js"></script>
+<script src="./assets/mock.js"></script>
+
+<script>
+const { createApp, ref, reactive, computed } = Vue;
+const app = createApp({
+  setup() {
+    const Auth = window.KAB_AUTH;
+    if (!Auth.guardOrRedirect()) return {};
+    const M = window.KAB_MOCK;
+    const typeFilter = ref('');
+    const search = ref('');
+    const visibilityFilter = ref('');
+    const statusFilter = ref('');
+    const pubVisible = ref(false);
+    const pubType = ref('A');
+    const traceVisible = ref(false);
+    const traceVersion = ref(null);
+
+    const pubForm = reactive({ dataset: '机器人抓取-2026Q1', template: '抓取动作标注 v2', split: 'train/val/test', visibility: 'PROJECT_SHARED', framework: 'PyTorch', weights: '', model: '', content: '' });
+
+    const filtered = computed(() => {
+      const kw = search.value.trim().toLowerCase();
+      return M.versions.filter(v => {
+        const okType = !typeFilter.value || v.type === typeFilter.value;
+        const okVis = !visibilityFilter.value || v.visibility === visibilityFilter.value;
+        const okSt = !statusFilter.value || v.status === statusFilter.value;
+        const okKw = !kw || v.versionNo.toLowerCase().includes(kw) || v.name.toLowerCase().includes(kw) || (v.dataset && v.dataset.toLowerCase().includes(kw));
+        return okType && okVis && okSt && okKw;
+      });
+    });
+
+    function typeCount(key) { return M.versions.filter(v => v.type === key).length; }
+    function typeColor(type) {
+      return { A: '#60a5fa', B: '#60a5fa', C: '#4ade80', D: '#4ade80', E: '#fbbf24' }[type] || '#8b93a7';
+    }
+    function visibilityPill(v) { return { PRIVATE: 'kab-pill--muted', PROJECT_SHARED: 'kab-pill--ok', CROSS_PROJECT_PUBLIC: 'kab-pill--p1' }[v]; }
+    function statusPill(s) { return { ACTIVE: 'kab-pill--ok', ARCHIVED: 'kab-pill--muted' }[s]; }
+    function refresh() { ElMessage.success('已刷新'); }
+    function archive(v) { v.status = 'ARCHIVED'; v.statusLabel = '已归档'; ElMessage.success(`${v.versionNo} 已归档（12 月后冷归档）`); }
+    function restore(v) { v.status = 'ACTIVE'; v.statusLabel = '启用'; ElMessage.success(`${v.versionNo} 已恢复`); }
+    function traceLineage(v) { traceVersion.value = v; traceVisible.value = true; }
+    function openPublish() { pubVisible.value = true; }
+    function doPublish() {
+      const map = { A: 'v1.4-exp047', B: 'v1.4-exp047', C: 'v3.3-abl10', D: 'v3.3-abl10', E: 'v2.1' };
+      ElMessage.success(`已发布版本 ${map[pubType.value]}（${pubForm.visibility === 'PROJECT_SHARED' ? '项目共享' : pubForm.visibility === 'PRIVATE' ? '私有' : '跨项目公开'}）`);
+      pubVisible.value = false;
+    }
+
+    return { M, typeFilter, search, visibilityFilter, statusFilter, pubVisible, pubType, traceVisible, traceVersion, pubForm, filtered, typeCount, typeColor, visibilityPill, statusPill, refresh, archive, restore, traceLineage, openPublish, doPublish };
+  }
+});
+app.use(ElementPlus, { locale: ElementPlusLocaleZhCn });
+app.mount('#app');
+</script>
+</body>
+</html>

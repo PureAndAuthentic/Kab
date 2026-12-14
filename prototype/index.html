@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Kab 具身智能数据标注平台 · 原型</title>
+
+<!-- Element Plus -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/element-plus@2.7.6/dist/index.css" />
+<!-- 共享样式 -->
+<link rel="stylesheet" href="./assets/app.css" />
+
+<!-- 认证工具（必须在 Vue 实例创建前加载） -->
+<script src="./assets/auth.js"></script>
+
+<style>
+  /* 主框架容器 */
+  .kab-frame { position: relative; height: 100%; background: var(--kab-bg); }
+  .kab-frame__loading {
+    position: absolute; inset: 0; display: grid; place-items: center;
+    background: var(--kab-bg); z-index: 20; transition: opacity .2s;
+  }
+  .kab-frame__loading.is-hidden { opacity: 0; pointer-events: none; }
+  .kab-spinner {
+    width: 26px; height: 26px; border-radius: 50%;
+    border: 3px solid #dfe4ee; border-top-color: var(--kab-primary);
+    animation: kab-spin .7s linear infinite;
+  }
+  @keyframes kab-spin { to { transform: rotate(360deg); } }
+  .kab-frame__inner { width: 100%; height: 100%; border: none; display: block; background: var(--kab-bg); }
+
+  /* 面包屑导航 */
+  .kab-crumb { display: flex; align-items: center; gap: 6px; font-size: 13px; color: #8b93a7; }
+  .kab-crumb i { font-style: normal; color: #c3c9d6; }
+  .kab-crumb b { color: #23293a; font-weight: 600; }
+
+  /* 顶部下拉项 */
+  .kab-proj {
+    display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 11px;
+    border: 1px solid var(--kab-border); border-radius: 7px; font-size: 13px;
+    cursor: pointer; background: #fff; transition: border-color .15s;
+  }
+  .kab-proj:hover { border-color: var(--kab-primary); }
+  .kab-proj__dot { width: 7px; height: 7px; border-radius: 50%; background: var(--kab-success); }
+  .kab-proj__caret { color: #a8b0c1; font-size: 11px; }
+
+  .kab-notif { position: relative; cursor: pointer; font-size: 17px; color: #5b6478; line-height: 1; }
+  .kab-notif__dot {
+    position: absolute; top: -3px; right: -5px; min-width: 15px; height: 15px;
+    border-radius: 8px; background: var(--kab-danger); color: #fff;
+    font-size: 10px; display: grid; place-items: center; padding: 0 4px; font-weight: 600;
+  }
+
+  /* 用户下拉 */
+  .kab-user { display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 4px 6px; border-radius: 7px; }
+  .kab-user:hover { background: #f2f4f9; }
+  .kab-user__name { font-size: 13px; color: #3b4358; line-height: 1.25; }
+  .kab-user__role { font-size: 11px; color: #98a0b3; }
+
+  /* 页面占位（尚未实现的列表页） */
+  .kab-placeholder {
+    height: 100%; display: grid; place-items: center; padding: 40px;
+  }
+  .kab-placeholder__box {
+    text-align: center; background: #fff; border: 1px dashed var(--kab-border-strong);
+    border-radius: 12px; padding: 40px 56px; max-width: 460px;
+  }
+  .kab-placeholder__icon { font-size: 34px; opacity: .5; }
+  .kab-placeholder__title { font-size: 16px; font-weight: 600; color: #3b4358; margin: 12px 0 6px; }
+  .kab-placeholder__desc { font-size: 13px; color: #98a0b3; line-height: 1.7; }
+  .kab-placeholder__tags { margin-top: 16px; display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+
+<div id="app" class="kab-shell">
+  <!-- ==================== 侧边栏 ==================== -->
+  <aside class="kab-side">
+    <div class="kab-side__brand">
+      <div class="kab-side__logo">K</div>
+      <div class="kab-side__title">Kab 标注平台<small>Embodied AI Annotation</small></div>
+    </div>
+
+    <nav class="kab-side__nav">
+      <template v-for="g in nav" :key="g.group">
+        <div class="kab-navgroup">{{ g.group }}</div>
+        <div v-for="it in g.items" :key="it.key"
+             class="kab-navitem"
+             :class="{ 'is-active': currentKey === it.key }"
+             @click="go(it.key)">
+          <span class="kab-navitem__icon">{{ it.icon }}</span>
+          <span>{{ it.label }}</span>
+          <span v-if="it.badge" class="kab-navitem__badge">{{ it.badge }}</span>
+          <span v-else-if="it.tag" class="kab-navitem__tag">{{ it.tag }}</span>
+        </div>
+      </template>
+    </nav>
+  </aside>
+
+  <!-- ==================== 主区 ==================== -->
+  <div class="kab-main">
+    <header class="kab-topbar">
+      <div class="kab-crumb">
+        <span>工作空间</span><i>/</i><b>{{ crumbCurrent }}</b>
+      </div>
+
+      <div class="kab-topbar__right">
+        <!-- 项目切换 -->
+        <el-dropdown trigger="click" @command="onProject">
+          <div class="kab-proj">
+            <span class="kab-proj__dot"></span>
+            <span>{{ currentProject.name }}</span>
+            <span class="kab-proj__caret">▾</span>
+          </div>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item v-for="p in projects" :key="p.id" :command="p.id">
+                {{ p.name }} <span class="kab-muted" style="font-size:11px">· {{ p.members }}人</span>
+              </el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
+
+        <el-tooltip content="搜索任务 / Episode / 模板" placement="bottom">
+          <div style="cursor:pointer;font-size:16px;color:#5b6478">🔍</div>
+        </el-tooltip>
+
+        <div class="kab-notif" @click="onNotify">
+          🔔<span class="kab-notif__dot">3</span>
+        </div>
+
+        <el-divider direction="vertical" style="height:22px;margin:0 2px"></el-divider>
+
+        <!-- 用户 -->
+        <el-dropdown trigger="click" @command="onUserCommand">
+          <div class="kab-user">
+            <div class="kab-topbar__avatar">{{ currentUser.avatar }}</div>
+            <div>
+              <div class="kab-user__name">{{ currentUser.name }}</div>
+              <div class="kab-user__role">{{ currentUser.role }}</div>
+            </div>
+          </div>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="profile">个人设置</el-dropdown-item>
+              <el-dropdown-item command="role">切换角色</el-dropdown-item>
+              <el-dropdown-item command="logout" divided>退出登录</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
+      </div>
+    </header>
+
+    <!-- ==================== 内容（iframe 承载子页面） ==================== -->
+    <main class="kab-content kab-content--flush" style="position:relative">
+      <div class="kab-frame">
+        <div class="kab-frame__loading" v-if="loading">
+          <div class="kab-spinner"></div>
+          <div style="margin-top:12px;font-size:13px;color:#8b93a7">页面加载中…</div>
+        </div>
+
+        <!-- 尚未实现页面：占位 -->
+        <div v-if="!currentPage.url" class="kab-placeholder">
+          <div class="kab-placeholder__box">
+            <div class="kab-placeholder__icon">🚧</div>
+            <div class="kab-placeholder__title">{{ currentPage.title }}</div>
+            <div class="kab-placeholder__desc">{{ currentPage.desc }}<br />该页面属于后续批次。</div>
+            <div class="kab-placeholder__tags">
+              <span class="kab-pill kab-pill--muted">待实现</span>
+            </div>
+          </div>
+        </div>
+
+        <iframe v-else class="kab-frame__inner" ref="frame" :src="currentUrl" @load="onFrameLoad"></iframe>
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- CDN -->
+<script src="https://cdn.jsdelivr.net/npm/vue@3.4.21/dist/vue.global.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/element-plus@2.7.6/dist/index.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/element-plus@2.7.6/dist/locale/zh-cn.min.js"></script>
+<script src="./assets/mock.js"></script>
+
+<script>
+const { createApp, ref, reactive, computed, onMounted, watch } = Vue;
+
+const app = createApp({
+  setup() {
+    const M = window.KAB_MOCK;
+    const Auth = window.KAB_AUTH;
+
+    /* ------------------------------------------------------ 登录态守卫：无 token 则跳转登录页 */
+    if (!Auth.guardOrRedirect()) {
+      return {}; // 已在 guard 内跳转，停止后续初始化
+    }
+
+    /* ------------------------------------------------------ 从本地存储恢复用户/项目信息 */
+    const savedUser = Auth.getCurrentUser();
+    const savedProject = sessionStorage.getItem('kab_current_project');
+    let initialProject = M.projects[0];
+    if (savedProject) {
+      try { initialProject = JSON.parse(savedProject); } catch (e) {}
+    }
+
+    /* ------------------------------------------------------ 导航菜单定义 */
+    const navGroups = [
+      {
+        group: '工作台', items: [
+          { key: 'workbench', label: '标注工作台', icon: '🖊', badge: 12 },
+          { key: 'pool', label: '任务池 (抢单)', icon: '🎯' }
+        ]
+      },
+      {
+        group: '数据', items: [
+          { key: 'datasets', label: '数据集管理', icon: '🗂' },
+          { key: 'imports', label: '导入任务', icon: '⬇' }
+        ]
+      },
+      {
+        group: '模板', items: [
+          { key: 'templates', label: '模板管理', icon: '📋' },
+          { key: 'taxonomy', label: '标签体系', icon: '🏷', tag: '待实现' }
+        ]
+      },
+      {
+        group: '质检', items: [
+          { key: 'qc', label: '审核质检', icon: '✅' },
+          { key: 'qc-items', label: '扣分项配置', icon: '⚖', tag: '待实现' }
+        ]
+      },
+      {
+        group: '版本', items: [
+          { key: 'versions', label: '版本管理', icon: '🧬' },
+          { key: 'experiments', label: '消融实验', icon: '🧪' },
+          { key: 'reflow', label: '回流标注', icon: '♻' }
+        ]
+      },
+      {
+        group: '导出', items: [
+          { key: 'exports', label: '导出/下载', icon: '📤' },
+        ]
+      },
+      {
+        group: '系统', items: [
+          { key: 'dashboard', label: '统计看板', icon: '📊', tag: '待实现' },
+          { key: 'members', label: '项目成员', icon: '👥', tag: '待实现' },
+          {key: 'audit', label: '操作审计', icon: '🕓', tag: '待实现' }
+        ]
+      }
+    ];
+
+    /* 已实现页面映射（无 url 者显示占位页） */
+    const pageMap = {
+      pool:     { url: '',                    crumb: '任务池 (抢单)', title: '任务池（抢单）',
+                  desc: '展示待领取任务队列，支持按优先级 / 等待时长筛选并抢单认领。' },
+      datasets: { url: './datasets.html',     crumb: '数据集管理',   title: '数据集管理',
+                  desc: '数据集列表：搜索/筛选/统计卡片，双击或点击「导入/查看」进入导入向导。' },
+      imports:  { url: './import.html',       crumb: '导入任务',     title: '导入向导',
+                  desc: '三步导入：选择来源 → 解析预览 → 提交解析（异步）。' },
+      workbench:{ url: './workbench.html',    crumb: '标注工作台',   title: '标注工作台',
+                  desc: '标注工作台：2D/3D 视图 + 共享时间游标 + Schema 动态表单。' },
+      qc:       { url: './review.html',       crumb: '审核质检',     title: '质检抽检台',
+                  desc: '审核/质检台：叠加差异对比、历史版本回溯、扣分项面板。' },
+      templates:{ url: './templates.html',    crumb: '模板管理',     title: '模板管理',
+                  desc: '模板卡片式列表：版本历史、字段预览、编辑/复制/导出。' },
+      exports:  { url: './exports.html',      crumb: '导出任务',     title: '导出任务 / 下载中心',
+                  desc: '异步导出任务列表 + 下载中心（预签名 URL、过期管理）。' },
+      versions: { url: './versions.html',     crumb: '版本管理',     title: '版本管理',
+                  desc: '5 类版本全生命周期：发布、筛选、血缘追溯、归档恢复。' },
+      experiments:{ url: './experiments.html',crumb: '消融实验',     title: '消融实验',
+                  desc: '实验为中心的血缘建模：矩阵对比、6 类指标、消融分组。' },
+      reflow:   { url: './reflow.html',       crumb: '回流标注',     title: '回流标注',
+                  desc: '混合触发回流：自动预警确认、回流模式选择、溯源追踪。' }
+    };
+
+    const currentKey = ref('datasets');
+    const currentUrl = ref(pageMap.datasets.url);
+    const crumbCurrent = ref(pageMap.datasets.crumb);
+    const currentPage = ref(pageMap.datasets);
+    const loading = ref(true);
+    const frame = ref(null);
+
+    const currentProject = reactive(initialProject);
+    const currentUser = reactive(savedUser || M.users.admin);
+
+    const nav = computed(() => navGroups);
+
+    /* ------------------------------------------------------ 项目切换：调用后端 switch-project 重签令牌 */
+    async function onProject(id) {
+      const p = M.projects.find(x => x.id === id);
+      if (!p) return;
+      try {
+        const data = await Auth.switchProject(p.id);
+        // 更新本地 project 信息
+        currentProject.id = p.id;
+        currentProject.name = p.name;
+        currentProject.members = p.members;
+        sessionStorage.setItem('kab_current_project', JSON.stringify(p));
+        ElMessage.success(`已切换到项目「${p.name}」`);
+      } catch (e) {
+        ElMessage.error(e.message || '切换项目失败');
+      }
+    }
+
+    function onNotify() {
+      ElMessage.info('3 条未读通知：2 条审核驳回、1 条质检返修（原型示意）');
+    }
+
+    /* ------------------------------------------------------ 退出登录 */
+    async function onLogout() {
+      try {
+        await Auth.logout();
+      } catch (e) {
+        // logout 内部已处理跳转
+      }
+    }
+
+    /* ------------------------------------------------------ 用户下拉命令处理 */
+    function onUserCommand(cmd) {
+      switch (cmd) {
+        case 'profile':
+          ElMessage.info('个人设置页面待实现');
+          break;
+        case 'role':
+          ElMessage.info('切换角色功能待实现（需后端支持）');
+          break;
+        case 'logout':
+          onLogout();
+          break;
+      }
+    }
+
+    function onFrameLoad() { loading.value = false; }
+
+    function go(key) {
+      const target = pageMap[key];
+      if (!target) {
+        ElMessage.info('该页面属于后续批次，本原型先聚焦三个核心页面（导入 / 标注工作台 / 审核质检）。');
+        return;
+      }
+      if (key === currentKey.value) return;
+      currentKey.value = key;
+      crumbCurrent.value = target.crumb;
+      currentPage.value = target;
+      loading.value = !!target.url;
+      currentUrl.value = target.url;
+    }
+
+    onMounted(() => { loading.value = false; });
+
+    return {
+      nav, currentKey, currentUrl, crumbCurrent, currentPage, loading, frame,
+      currentProject, currentUser, projects: M.projects,
+      go, onProject, onNotify, onFrameLoad, onLogout, onUserCommand
+    };
+  }
+});
+
+app.use(ElementPlus, { locale: ElementPlusLocaleZhCn });
+app.mount('#app');
+</script>
+</body>
+</html>

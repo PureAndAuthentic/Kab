@@ -1,0 +1,401 @@
+// Kab 具身智能数据标注平台 · 全局样式
+// 设计依据：prototype/assets/app.css
+
+@use 'variables' as *;
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  width: 100%;
+}
+
+body {
+  font-family: 'Inter', 'PingFang SC', 'Microsoft YaHei', -apple-system, BlinkMacSystemFont,
+    'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  background-color: $kab-bg-primary;
+  color: $kab-text-primary;
+  font-size: 14px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+a {
+  color: $kab-primary;
+  text-decoration: none;
+  transition: color $kab-transition-fast;
+
+  &:hover {
+    color: $kab-primary-light;
+  }
+}
+
+::selection {
+  background-color: color-mix(in srgb, $kab-primary 30%, transparent);
+  color: $kab-text-primary;
+}
+
+// 滚动条美化
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: $kab-bg-secondary;
+}
+
+::-webkit-scrollbar-thumb {
+  background: $kab-bg-tertiary;
+  border-radius: $kab-radius-full;
+  transition: background $kab-transition-fast;
+
+  &:hover {
+    background: $kab-bg-hover;
+  }
+}
+
+// Element Plus 全局覆盖
+.el-container {
+  height: 100%;
+}
+
+.el-header {
+  background: $kab-bg-secondary !important;
+  border-bottom: 1px solid $kab-border-color;
+  height: $kab-header-height;
+  box-shadow: $kab-shadow-sm;
+}
+
+.el-aside {
+  background: $kab-bg-secondary !important;
+  border-right: 1px solid $kab-border-color;
+  transition: width $kab-transition-normal;
+}
+
+.el-main {
+  background: $kab-bg-primary !important;
+  overflow: auto;
+}
+
+.el-menu {
+  border-right: none !important;
+  background: transparent !important;
+}
+
+.el-menu-item {
+  color: $kab-text-secondary !important;
+  transition: all $kab-transition-fast;
+
+  &:hover {
+    background: $kab-bg-tertiary !important;
+    color: $kab-text-primary !important;
+  }
+
+  &.is-active {
+    background: color-mix(in srgb, $kab-primary 15%, $kab-bg-secondary) !important;
+    color: $kab-primary !important;
+    border-left: 3px solid $kab-primary;
+  }
+}
+
+.el-menu-item-group > .el-menu-item {
+  padding-left: 32px;
+}
+
+.el-sub-menu__title {
+  color: $kab-text-secondary !important;
+
+  &:hover {
+    color: $kab-text-primary !important;
+  }
+}
+
+.el-card {
+  background: $kab-bg-secondary !important;
+  border: 1px solid $kab-border-color !important;
+  box-shadow: $kab-shadow-sm !important;
+}
+
+.el-table {
+  background: $kab-bg-secondary !important;
+  color: $kab-text-primary !important;
+
+  .el-table__header-wrapper {
+    background: $kab-bg-tertiary !important;
+    th {
+      background: $kab-bg-tertiary !important;
+      color: $kab-text-secondary !important;
+      border-bottom: 1px solid $kab-border-color !important;
+    }
+  }
+
+  td {
+    border-bottom: 1px solid $kab-border-color !important;
+  }
+
+  tr:hover > td {
+    background: $kab-bg-tertiary !important;
+  }
+}
+
+.el-pagination {
+  color: $kab-text-secondary !important;
+}
+
+.el-input__inner,
+.el-textarea__inner,
+.el-select .el-input__inner {
+  background: $kab-bg-primary !important;
+  border-color: $kab-border-color !important;
+  color: $kab-text-primary !important;
+
+  &:hover {
+    border-color: $kab-border-light !important;
+  }
+
+  &:focus {
+    border-color: $kab-primary !important;
+    box-shadow: 0 0 0 2px color-mix(in srgb, $kab-primary 20%, transparent) !important;
+  }
+}
+
+.el-input__inner::placeholder {
+  color: $kab-text-disabled !important;
+}
+
+.el-button {
+  border-radius: $kab-radius-md !important;
+  font-weight: 500;
+  transition: all $kab-transition-fast;
+}
+
+.el-button--primary {
+  background: linear-gradient(135deg, $kab-primary, $kab-primary-dark) !important;
+  border: none !important;
+  box-shadow: $kab-shadow-sm !important;
+
+  &:hover {
+    box-shadow: $kab-shadow-md !important;
+    transform: translateY(-1px);
+  }
+
+  &:active {
+    transform: translateY(0);
+  }
+}
+
+.el-dialog {
+  background: $kab-bg-secondary !important;
+  border: 1px solid $kab-border-color !important;
+  box-shadow: $kab-shadow-lg !important;
+
+  .el-dialog__header {
+    border-bottom: 1px solid $kab-border-color !important;
+  }
+
+  .el-dialog__body {
+    padding: $kab-space-lg !important;
+  }
+}
+
+.el-message-box {
+  background: $kab-bg-secondary !important;
+  border: 1px solid $kab-border-color !important;
+}
+
+.el-tag {
+  border-radius: $kab-radius-sm !important;
+  font-weight: 500;
+}
+
+.el-dropdown-menu {
+  background: $kab-bg-secondary !important;
+  border: 1px solid $kab-border-color !important;
+  box-shadow: $kab-shadow-lg !important;
+
+  .el-dropdown-menu__item {
+    color: $kab-text-secondary !important;
+
+    &:hover {
+      background: $kab-bg-tertiary !important;
+      color: $kab-text-primary !important;
+    }
+  }
+}
+
+.el-tabs__nav {
+  border-bottom: 1px solid $kab-border-color !important;
+}
+
+.el-tabs__item {
+  color: $kab-text-secondary !important;
+
+  &:hover {
+    color: $kab-text-primary !important;
+  }
+
+  &.is-active {
+    color: $kab-primary !important;
+  }
+}
+
+.el-tabs__ink-bar {
+  background: $kab-primary !important;
+  height: 3px !important;
+}
+
+.el-form-item__label {
+  color: $kab-text-secondary !important;
+}
+
+.el-form-item__error {
+  color: $kab-danger !important;
+}
+
+.el-tooltip__content {
+  background: $kab-bg-tertiary !important;
+  color: $kab-text-primary !important;
+  box-shadow: $kab-shadow-md !important;
+}
+
+.el-popover {
+  background: $kab-bg-secondary !important;
+  border: 1px solid $kab-border-color !important;
+  box-shadow: $kab-shadow-lg !important;
+}
+
+.el-loading-mask {
+  background: rgba(15, 23, 42, 0.8) !important;
+}
+
+.el-loading-spinner {
+  .circular {
+    animation: loading-rotate 1.4s linear infinite;
+  }
+
+  .path {
+    stroke: $kab-primary !important;
+    stroke-linecap: round;
+    animation: loading-dash 1.4s ease-in-out infinite;
+  }
+}
+
+@keyframes loading-rotate {
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes loading-dash {
+  0% {
+    stroke-dasharray: 1, 150;
+    stroke-dashoffset: 0;
+  }
+  50% {
+    stroke-dasharray: 90, 150;
+    stroke-dashoffset: -35;
+  }
+  100% {
+    stroke-dasharray: 90, 150;
+    stroke-dashoffset: -124;
+  }
+}
+
+// 工作台专用样式
+.workbench-container {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+}
+
+.workbench-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: $kab-space-md $kab-space-lg;
+  background: $kab-bg-secondary;
+  border-bottom: 1px solid $kab-border-color;
+  flex-shrink: 0;
+}
+
+.workbench-toolbar {
+  display: flex;
+  align-items: center;
+  gap: $kab-space-sm;
+  flex-wrap: wrap;
+}
+
+.workbench-canvas-area {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+}
+
+.workbench-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.workbench-sidebar {
+  width: 320px;
+  background: $kab-bg-secondary;
+  border-left: 1px solid $kab-border-color;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.workbench-timeline {
+  height: 200px;
+  background: $kab-bg-primary;
+  border-top: 1px solid $kab-border-color;
+  position: relative;
+}
+
+.workbench-status-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: $kab-space-xs $kab-space-md;
+  background: $kab-bg-tertiary;
+  border-top: 1px solid $kab-border-color;
+  font-size: 12px;
+  color: $kab-text-muted;
+  flex-shrink: 0;
+}
+
+// 动画类
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity $kab-transition-normal;
+}
+
+.fade-enter-from,
+.fade-leave-to {
+  opacity: 0;
+}
+
+.slide-enter-active,
+.slide-leave-active {
+  transition: all $kab-transition-normal;
+}
+
+.slide-enter-from {
+  transform: translateX(-20px);
+  opacity: 0;
+}
+
+.slide-leave-to {
+  transform: translateX(20px);
+  opacity: 0;
+}

@@ -1,0 +1,34 @@
+# ===== 根目录通用 =====
+.env
+
+# ===== kab-web (前端) =====
+kab-web/node_modules/
+kab-web/dist/
+kab-web/dist-ssr/
+kab-web/*.local
+kab-web/logs/
+kab-web/*.log
+kab-web/npm-debug.log*
+kab-web/yarn-debug.log*
+kab-web/pnpm-debug.log*
+
+# ===== kab-server (后端) =====
+kab-server/target/
+kab-server/build/
+kab-server/*.log
+
+# ===== deploy (部署) =====
+deploy/rustfs/rustfs
+deploy/rustfs/rustfs.zip
+deploy/*.log
+
+# ===== 编辑器/OS 通用 =====
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?

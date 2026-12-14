@@ -1,0 +1,41 @@
+# MySQL 配置（utf8mb4 + UTC 存储）
+# 容器挂载路径：/etc/mysql/conf.d/kab.cnf:ro
+# 注意：官方镜像的 /etc/my.cnf 已含 datadir/socket/user 等基础项，
+#       本文件只做增量覆盖，不要重复定义，否则会冲突。
+
+[mysqld]
+# ---------- 字符集（database-rules §3.2）----------
+character-set-server=utf8mb4
+collation-server=utf8mb4_unicode_ci
+
+# ---------- 时区 ----------
+# 统一 UTC 存储（database-rules §3.5 / 03.数据库设计 §1.2）
+# 展示层由应用转换为 Asia/Shanghai，不在 DB 层做偏移
+default-time-zone='+00:00'
+
+# ---------- InnoDB ----------
+innodb_buffer_pool_size=1G
+innodb_flush_log_at_trx_commit=2
+innodb_file_per_table=1
+
+# ---------- 连接数 ----------
+# 单机开发环境；生产按 02.整体架构设计 §1.2-D 双 HikariCP 池核算
+max_connections=300
+
+# ---------- 慢查询 ----------
+slow_query_log=1
+slow_query_log_file=/var/lib/mysql/slow.log
+long_query_time=2
+# 记录未走索引的查询，便于校验游标分页索引是否生效（03.数据库设计 §6）
+log_queries_not_using_indexes=1
+
+# ---------- 安全 ----------
+skip-name-resolve=1
+
+# ---------- 兼容 ----------
+# MySQL 8.0 默认 caching_sha2_password，Connector/J 8.4.x 已支持，无需改回 mysql_native_password
+max_allowed_packet=64M
+# canonical JSON / snapshot_json 可能较大（03.数据库设计 §3.6）
+
+[client]
+default-character-set=utf8mb4

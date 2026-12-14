@@ -1,0 +1,1452 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>标注工作台 · Kab 原型</title>
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/element-plus@2.7.6/dist/index.css" />
+<link rel="stylesheet" href="./assets/app.css" />
+<!-- 认证工具 -->
+<script src="./assets/auth.js"></script>
+
+<style>
+  html, body { height: 100%; overflow: hidden; }
+
+  .wb { display: flex; flex-direction: column; height: 100vh; background: var(--kab-bg); }
+
+  /* ------------------------------------------------------------- 顶部条 */
+  .wb-head {
+    flex: 0 0 48px; display: flex; align-items: center; gap: 12px;
+    background: #fff; border-bottom: 1px solid var(--kab-border); padding: 0 14px;
+  }
+  .wb-head__back { font-size: 13px; color: #5b6478; cursor: pointer; display: flex; align-items: center; gap: 5px; }
+  .wb-head__back:hover { color: var(--kab-primary); }
+  .wb-head__title { font-size: 14.5px; font-weight: 600; color: #1e2434; display: flex; align-items: center; gap: 8px; }
+  .wb-head__meta { font-size: 12px; color: #98a0b3; }
+
+  .wb-save { display: flex; align-items: center; gap: 6px; font-size: 12.5px; }
+  .wb-save__dot { width: 7px; height: 7px; border-radius: 50%; background: var(--kab-success); }
+  .wb-save.is-dirty .wb-save__dot { background: var(--kab-warning); }
+  .wb-save.is-saving .wb-save__dot { background: var(--kab-primary); animation: wb-pulse 1s infinite; }
+  .wb-save.is-error .wb-save__dot { background: var(--kab-danger); }
+  @keyframes wb-pulse { 0%,100% { opacity: 1; } 50% { opacity: .3; } }
+
+  /* ------------------------------------------------------------- 主体三栏 */
+  .wb-body { flex: 1; display: flex; min-height: 0; }
+
+  .wb-left {
+    width: 176px; flex: 0 0 176px; background: #fff;
+    border-right: 1px solid var(--kab-border); overflow-y: auto;
+  }
+  .wb-center { flex: 1; display: flex; flex-direction: column; min-width: 0; padding: 10px; gap: 10px; }
+  .wb-right {
+    width: 316px; flex: 0 0 316px; background: #fff;
+    border-left: 1px solid var(--kab-border); overflow-y: auto;
+  }
+
+  /* 工具箱 */
+  .wb-tools__sec {
+    font-size: 10.5px; letter-spacing: .8px; color: #a8b0c1; text-transform: uppercase;
+    padding: 10px 12px 4px;
+  }
+  .wb-tools { padding: 0 6px 10px; }
+  .wb-tool {
+    display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px;
+    font-size: 12.5px; color: #4a5266; cursor: pointer; user-select: none;
+  }
+  .wb-tool:hover { background: #f2f4f9; }
+  .wb-tool.is-active { background: var(--kab-primary-soft); color: var(--kab-primary); font-weight: 600; }
+  .wb-tool__ico { width: 16px; text-align: center; font-size: 13px; }
+  .wb-tool__key {
+    margin-left: auto; font-size: 10px; color: #a8b0c1;
+    border: 1px solid var(--kab-border); border-radius: 3px; padding: 0 4px;
+  }
+  .wb-tool.is-active .wb-tool__key { border-color: #d4e2ff; color: var(--kab-primary); }
+
+  .wb-checks { padding: 0 12px 12px; }
+  .wb-check { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: #4a5266; padding: 4px 0; cursor: pointer; }
+
+  /* 视图区 */
+  .wb-views { flex: 1; display: flex; gap: 10px; min-height: 0; }
+  .wb-view {
+    flex: 1; background: #fff; border: 1px solid var(--kab-border);
+    border-radius: var(--kab-radius); overflow: hidden; display: flex; flex-direction: column; min-width: 0;
+  }
+  .wb-view__head {
+    flex: 0 0 32px; display: flex; align-items: center; gap: 8px; padding: 0 10px;
+    border-bottom: 1px solid var(--kab-border); background: #fbfcfe; font-size: 12px; color: #5b6478;
+  }
+  .wb-view__stage { flex: 1; position: relative; overflow: hidden; }
+  .wb-view__foot {
+    flex: 0 0 28px; display: flex; align-items: center; gap: 6px; padding: 0 10px;
+    border-top: 1px solid var(--kab-border); background: #fbfcfe; font-size: 11.5px; color: #8b93a7;
+  }
+
+  /* 2D 画布 */
+  .wb-canvas { position: absolute; inset: 0; background: linear-gradient(160deg, #7d8aa3 0%, #4a5468 55%, #39415a 100%); }
+  .wb-canvas__grid {
+    position: absolute; inset: 0; pointer-events: none;
+    background:
+      repeating-linear-gradient(0deg, rgba(255,255,255,.05) 0 1px, transparent 1px 44px),
+      repeating-linear-gradient(90deg, rgba(255,255,255,.05) 0 1px, transparent 1px 44px);
+  }
+  .wb-box {
+    position: absolute; border: 2px solid; border-radius: 2px; cursor: pointer;
+  }
+  .wb-box__tag {
+    position: absolute; top: -18px; left: -2px; font-size: 10px; line-height: 1;
+    padding: 3px 5px; border-radius: 3px 3px 0 0; color: #10131c; white-space: nowrap; font-weight: 600;
+  }
+  .wb-box.is-sel { border-width: 3px; box-shadow: 0 0 0 1px rgba(255,255,255,.5), 0 0 16px currentColor; }
+  .wb-poly { position: absolute; border: 2px dashed; pointer-events: none; }
+  .wb-kp { position: absolute; width: 9px; height: 9px; margin: -5px 0 0 -5px; border-radius: 50%; border: 2px solid #fff; cursor: pointer; }
+  .wb-proj {
+    position: absolute; border: 1.5px dashed rgba(255,255,255,.65); pointer-events: none; border-radius: 2px;
+  }
+  .wb-proj__tag { position: absolute; top: -15px; left: 0; font-size: 9.5px; color: rgba(255,255,255,.85); }
+  .wb-draw { position: absolute; border: 2px dashed var(--kab-primary); background: rgba(47,107,255,.14); pointer-events: none; }
+
+  /* 3D 视图 */
+  .wb-3d {
+    position: absolute; inset: 0;
+    background: radial-gradient(ellipse at 50% 70%, rgba(47,107,255,.18), transparent 62%),
+                linear-gradient(180deg, #1d2434 0%, #121722 100%);
+  }
+  .wb-3d__grid {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 46%;
+    background:
+      repeating-linear-gradient(0deg, rgba(96,165,250,.14) 0 1px, transparent 1px 26px),
+      repeating-linear-gradient(90deg, rgba(96,165,250,.14) 0 1px, transparent 1px 26px);
+    transform: perspective(280px) rotateX(58deg);
+    transform-origin: bottom center;
+  }
+  .wb-pc { position: absolute; inset: 0; }
+  .wb-pc-dot { position: absolute; width: 3px; height: 3px; border-radius: 50%; background: #62d0ff; opacity: .7; }
+  .wb-bb3d {
+    position: absolute; border: 2px solid #fbbf24; border-radius: 3px;
+    transform: perspective(320px) rotateY(-24deg) rotateX(6deg);
+    box-shadow: 0 0 22px rgba(251,191,36,.22); cursor: pointer;
+  }
+  .wb-bb3d.is-sel { border-color: #4ade80; box-shadow: 0 0 0 1px #4ade80, 0 0 26px rgba(74,222,128,.3); }
+  .wb-bb3d__tag { position: absolute; top: -17px; left: -1px; font-size: 10px; padding: 2px 5px; border-radius: 3px; background: #fbbf24; color: #3d2c05; white-space: nowrap; }
+  .wb-bb3d.is-sel .wb-bb3d__tag { background: #4ade80; color: #14331f; }
+  .wb-trail { position: absolute; inset: 0; pointer-events: none; }
+  .wb-trail__dot { position: absolute; width: 7px; height: 7px; border-radius: 50%; background: #4ade80; box-shadow: 0 0 8px rgba(74,222,128,.8); }
+  .wb-axis { position: absolute; right: 12px; bottom: 12px; width: 60px; height: 60px; }
+  .wb-axis span { position: absolute; font-size: 10px; font-weight: 600; }
+  .wb-axis__x { color: #f87171; right: 2px; top: 22px; }
+  .wb-axis__y { color: #4ade80; left: 21px; bottom: 2px; }
+  .wb-axis__z { color: #60a5fa; left: 7px; top: 2px; }
+  .wb-badge {
+    position: absolute; top: 8px; right: 8px; font-size: 10.5px; padding: 2px 7px; border-radius: 4px;
+    background: rgba(224,75,75,.85); color: #fff;
+  }
+  .wb-badge--soft { background: rgba(24,160,88,.85); }
+
+  /* --------------------------------------------------------------- 时间轴 */
+  .wb-timeline { flex: 0 0 auto; background: #fff; border: 1px solid var(--kab-border); border-radius: var(--kab-radius); padding: 8px 12px 10px; }
+  .wb-tl__ctrl { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; font-size: 12px; color: #5b6478; }
+  .wb-tl__ctrl b { color: #1e2434; font-weight: 650; }
+  .wb-tl__spacer { margin-left: auto; }
+  .wb-tl__ruler {
+    position: relative; height: 26px; border-top: 1px solid var(--kab-border);
+    background: repeating-linear-gradient(90deg, #f0f2f6 0 1px, transparent 1px 20px);
+    border-radius: 0 0 3px 3px; cursor: pointer; user-select: none;
+  }
+  .wb-tl__head {
+    position: absolute; top: -6px; width: 2px; height: 26px; background: var(--kab-danger);
+    box-shadow: 0 0 0 3px rgba(224,75,75,.16); pointer-events: none;
+  }
+  .wb-tl__head::before {
+    content: ""; position: absolute; top: -5px; left: -4px;
+    border: 5px solid transparent; border-top-color: var(--kab-danger);
+  }
+  .wb-tl__key {
+    position: absolute; top: 2px; width: 0; height: 0;
+    border-left: 4px solid transparent; border-right: 4px solid transparent; border-bottom: 7px solid var(--kab-primary);
+  }
+  .wb-tl__spot { position: absolute; top: 3px; width: 4px; height: 15px; border-radius: 2px; background: #f59e0b; }
+  .wb-tl__labels { display: flex; justify-content: space-between; font-size: 10px; color: #a8b0c1; margin-top: 3px; }
+
+  /* 技能阶段时间轴可视化 */
+  .wb-tl__skill {
+    position: absolute; top: 2px; height: 22px; border-radius: 3px; opacity: 0.85;
+    display: flex; align-items: center; padding: 0 6px; font-size: 9.5px; color: #fff; font-weight: 500;
+    white-space: nowrap; overflow: hidden; pointer-events: none;
+  }
+  .wb-tl__skill__label { line-height: 1; }
+  .wb-tl__contact {
+    position: absolute; top: 2px; width: 2px; height: 22px; background: #f59e0b;
+    box-shadow: 0 0 6px rgba(245,158,11,.6); pointer-events: none;
+  }
+  .wb-tl__contact::before {
+    content: ""; position: absolute; top: -4px; left: -3px;
+    border: 4px solid transparent; border-bottom-color: #f59e0b;
+  }
+
+  /* ------------------------------------------------------------- 对象列表 */
+  .wb-objtree { padding: 4px 0; }
+  .wb-objtree__grp { font-size: 11.5px; color: #8b93a7; padding: 7px 12px 4px; display: flex; align-items: center; gap: 5px; }
+  .wb-objrow {
+    display: flex; align-items: center; gap: 7px; padding: 5px 12px 5px 18px;
+    font-size: 12.5px; color: #4a5266; cursor: pointer;
+  }
+  .wb-objrow:hover { background: #f7f9fc; }
+  .wb-objrow.is-active { background: var(--kab-primary-soft); color: var(--kab-primary); font-weight: 500; }
+  .wb-objrow__sw { width: 9px; height: 9px; border-radius: 2px; flex: 0 0 9px; }
+  .wb-objrow__meta { margin-left: auto; font-size: 10.5px; color: #a8b0c1; }
+
+  /* 属性面板 */
+  .wb-panel__sec { border-bottom: 1px solid var(--kab-border); }
+  .wb-panel__head {
+    padding: 9px 14px; font-size: 11px; letter-spacing: .6px; color: #8b93a7; text-transform: uppercase;
+    background: #fbfcfe; display: flex; align-items: center; gap: 6px; font-weight: 600;
+  }
+  .wb-panel__body { padding: 12px 14px 14px; }
+
+  .wb-geom { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .wb-geom__item { border: 1px solid var(--kab-border); border-radius: 6px; padding: 5px 7px; background: #fbfcfe; }
+  .wb-geom__k { font-size: 10.5px; color: #98a0b3; }
+  .wb-geom__v { font-size: 12.5px; color: #2a3145; font-family: ui-monospace, Consolas, monospace; margin-top: 2px; }
+
+  .wb-warn { font-size: 11.5px; color: #9a6a15; background: #fdf6ec; border: 1px solid #f6e0bd; border-radius: 5px; padding: 6px 8px; }
+
+  .wb-draft {
+    margin: 0 14px 12px; border: 1px dashed var(--kab-border-strong); border-radius: 6px;
+    padding: 8px 10px; font-size: 11.5px; color: #8b93a7; background: #fafbfd;
+  }
+</style>
+</head>
+<body>
+
+<div id="app" class="wb">
+
+  <!-- ==================== 顶部 ==================== -->
+  <div class="wb-head">
+    <div class="wb-head__back" @click="ElMessage.info('原型示意：返回任务池')">← 返回任务池</div>
+    <div class="wb-head__title">
+      ep_0007 <span class="kab-pill kab-pill--p0">P0</span>
+      <span class="wb-head__meta">抓取动作标注 v2 · 任务 #T10237</span>
+    </div>
+
+    <div class="kab-spacer"></div>
+
+    <div class="wb-save" :class="saveStateClass">
+      <span class="wb-save__dot"></span>
+      <span>{{ saveText }}</span>
+    </div>
+
+    <el-button size="small" @click="manualSave">保存草稿</el-button>
+    <el-button size="small" type="primary" @click="openSubmit">提交审核</el-button>
+  </div>
+
+  <!-- ==================== 主体 ==================== -->
+  <div class="wb-body">
+
+    <!-- ---------------- 左侧工具箱 ---------------- -->
+    <div class="wb-left">
+      <div class="wb-tools__sec">标注工具</div>
+      <div class="wb-tools">
+        <div v-for="t in tools" :key="t.key" class="wb-tool" :class="{ 'is-active': tool === t.key }" @click="tool = t.key">
+          <span class="wb-tool__ico">{{ t.icon }}</span>
+          <span>{{ t.label }}</span>
+          <span class="wb-tool__key">{{ t.key }}</span>
+        </div>
+      </div>
+
+      <div class="wb-tools__sec">视图选项</div>
+      <div class="wb-checks">
+        <el-checkbox v-model="showPc" size="small">点云</el-checkbox>
+        <el-checkbox v-model="showGrid" size="small">网格</el-checkbox>
+        <el-checkbox v-model="showAxis" size="small">坐标系</el-checkbox>
+        <el-checkbox v-model="showProj" size="small">2D 投影叠加</el-checkbox>
+      </div>
+
+      <div class="wb-tools__sec">通道</div>
+      <div class="wb-checks">
+        <el-checkbox v-model="ch.front" size="small">front (30fps)</el-checkbox>
+        <el-checkbox v-model="ch.side" size="small">side (30fps)</el-checkbox>
+        <el-checkbox v-model="ch.lidar" size="small">lidar (10fps)</el-checkbox>
+        <el-checkbox v-model="ch.imu" size="small">imu (4800Hz)</el-checkbox>
+      </div>
+
+      <div class="wb-tools__sec">对象</div>
+      <div class="wb-checks" style="padding-bottom:16px">
+        <el-button size="small" style="width:100%" @click="addObject">＋ 新建对象</el-button>
+        <el-button size="small" style="width:100%;margin-top:6px" @click="ElMessage.info('原型示意：由 2D 框反投影生成 3D 框')">由 2D 框生成 3D 框</el-button>
+      </div>
+    </div>
+
+    <!-- ---------------- 中间视图 + 时间轴 ---------------- -->
+    <div class="wb-center">
+      <div class="wb-views">
+        <!-- 2D -->
+        <div class="wb-view">
+          <div class="wb-view__head">
+            <span>📷 相机 front · 1280×720 · 30fps</span>
+            <div class="kab-spacer"></div>
+            <span class="kab-mono">frame {{ frame }} → cam {{ camIdx }}</span>
+          </div>
+          <div class="wb-view__stage" ref="stage2d"
+               @mousedown="stageMouseDown" @mousemove="stageMouseMove" @mouseup="stageMouseUp" @mouseleave="stageMouseUp">
+            <div class="wb-canvas"></div>
+            <div class="wb-canvas__grid" v-show="showGrid"></div>
+
+            <!-- 3D 投影叠加 -->
+            <template v-if="showProj">
+              <div v-for="a in projBoxes" :key="'p'+a.id" class="wb-proj"
+                   :style="{ left: a.box.x+'%', top: a.box.y+'%', width: a.box.w+'%', height: a.box.h+'%', color: a.color }">
+                <span class="wb-proj__tag" :style="{ color: a.color }">⬡ {{ a.category }}</span>
+              </div>
+            </template>
+
+            <!-- 2D 几何 -->
+            <template v-for="a in visible2d" :key="a.id">
+              <div v-if="a.box" class="wb-box" :class="{ 'is-sel': selId === a.id }"
+                   :style="{ left: a.box.x+'%', top: a.box.y+'%', width: a.box.w+'%', height: a.box.h+'%', borderColor: a.color, color: a.color }"
+                   @click.stop="select(a.id)">
+                <span class="wb-box__tag" :style="{ background: a.color }">{{ a.type }} · {{ a.category }}</span>
+              </div>
+              <div v-if="a.type === '2D多边形'" class="wb-poly"
+                   :style="{ left: a.box.x+'%', top: a.box.y+'%', width: a.box.w+'%', height: a.box.h+'%', borderColor: a.color }"></div>
+              <div v-if="a.type === '关键点'" class="wb-kp"
+                   :style="{ left: (a.box.x + a.box.w/2)+'%', top: (a.box.y + a.box.h/2)+'%', background: a.color }"
+                   @click.stop="select(a.id)"></div>
+            </template>
+
+            <!-- 绘制预览 -->
+            <div v-if="drawRect" class="wb-draw" :style="{ left: drawRect.x+'%', top: drawRect.y+'%', width: drawRect.w+'%', height: drawRect.h+'%' }"></div>
+          </div>
+          <div class="wb-view__foot">
+            <span>缩放 100%</span><span>·</span><span>坐标 归一化 0~1</span>
+            <div class="kab-spacer"></div>
+            <span class="kab-muted">当前工具：{{ currentToolLabel }}</span>
+          </div>
+        </div>
+
+        <!-- 3D -->
+        <div class="wb-view">
+          <div class="wb-view__head">
+            <span>🛰 点云 lidar · root frame</span>
+            <div class="kab-spacer"></div>
+            <span class="kab-mono">lidar frame {{ lidarIdx }}</span>
+          </div>
+          <div class="wb-view__stage">
+            <div class="wb-3d">
+              <div class="wb-3d__grid" v-show="showGrid"></div>
+              <div class="wb-pc" v-show="showPc">
+                <span v-for="(p,i) in pcDots" :key="i" class="wb-pc-dot" :style="{ left: p[0]+'%', top: p[1]+'%' }"></span>
+              </div>
+
+              <!-- 轨迹 -->
+              <div class="wb-trail" v-if="showTrail">
+                <span v-for="(p,i) in trailDots" :key="'t'+i" class="wb-trail__dot" :style="{ left: p[0]+'%', top: p[1]+'%' }"></span>
+              </div>
+
+              <!-- 3D 框 -->
+              <div v-for="a in visible3d" :key="a.id" class="wb-bb3d" :class="{ 'is-sel': selId === a.id }"
+                   :style="{ left: a.box3d.x+'%', top: a.box3d.y+'%', width: a.box3d.w+'%', height: a.box3d.h+'%' }"
+                   @click.stop="select(a.id)">
+                <span class="wb-bb3d__tag">{{ a.category }}</span>
+              </div>
+
+              <div class="wb-axis" v-show="showAxis">
+                <span class="wb-axis__x">X</span><span class="wb-axis__y">Y</span><span class="wb-axis__z">Z</span>
+              </div>
+            </div>
+            <div class="wb-badge" v-if="pcInterpolated">点云为插值结果（该帧无独立 lidar 帧）</div>
+            <div class="wb-badge wb-badge--soft" v-else>点云已就绪</div>
+          </div>
+          <div class="wb-view__foot">
+            <el-button link type="primary" size="small" @click="ElMessage.info('原型示意：重置视角')">重置视角</el-button>
+            <el-button link type="primary" size="small" @click="ElMessage.info('原型示意：正视')">正视</el-button>
+            <el-button link type="primary" size="small" @click="ElMessage.info('原型示意：侧视')">侧视</el-button>
+            <el-button link type="primary" size="small" @click="ElMessage.info('原型示意：顶视')">顶视</el-button>
+            <el-button link type="primary" size="small" @click="ElMessage.info('原型示意：吸附地面')">吸附地面</el-button>
+            <div class="kab-spacer"></div>
+            <span>12,480 点</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 时间轴 -->
+      <div class="wb-timeline">
+        <div class="wb-tl__ctrl">
+          <span>帧 <b>{{ frame }}</b> / {{ totalFrames }}</span>
+          <el-button-group size="small">
+            <el-button @click="seek(frame-10)">⏮</el-button>
+            <el-button @click="seek(frame-1)">◀</el-button>
+            <el-button @click="togglePlay">{{ playing ? '⏸' : '▶' }}</el-button>
+            <el-button @click="seek(frame+1)">▶</el-button>
+            <el-button @click="seek(frame+10)">⏭</el-button>
+          </el-button-group>
+          <el-radio-group v-model="speed" size="small">
+            <el-radio-button :value="0.5">0.5x</el-radio-button>
+            <el-radio-button :value="1">1x</el-radio-button>
+            <el-radio-button :value="2">2x</el-radio-button>
+          </el-radio-group>
+          <span>fps 30</span>
+          <span class="kab-tl__spacer"></span>
+          <el-checkbox v-model="showTrail" size="small">轨迹跟随</el-checkbox>
+          <span class="kab-muted">⟳ 对齐：cam30 ↔ lidar10</span>
+        </div>
+
+        <div class="wb-tl__ruler" ref="ruler" @click="onRulerClick">
+          <!-- 技能阶段可视化 (PRD §2.6) -->
+          <template v-if="moduleKey === 'skill'">
+            <span v-for="s in skillStagesMock" :key="'skill-'+s.id" class="wb-tl__skill" :style="{
+              left: (s.start / totalFrames * 100) + '%',
+              width: ((s.end - s.start) / totalFrames * 100) + '%',
+              background: s.color,
+              borderColor: s.color
+            }" :title="s.label + ' ' + s.start.toFixed(1) + 's–' + s.end.toFixed(1) + 's'">
+              <span class="wb-tl__skill__label">{{ s.label }}</span>
+            </span>
+            <span v-for="e in contactEvents" :key="'contact-'+e.time" class="wb-tl__contact" :style="{ left: (e.time / totalFrames * 100) + '%' }" :title="e.type + ' ' + e.obj + ' @' + e.time + 's'"></span>
+          </template>
+          <span v-for="(k,i) in keyframes" :key="'k'+i" class="wb-tl__key" :style="{ left: k + '%' }"></span>
+          <span v-for="(s,i) in spots" :key="'s'+i" class="wb-tl__spot" :style="{ left: s + '%' }"></span>
+          <span class="wb-tl__head" :style="{ left: headPos + '%' }"></span>
+        </div>
+        <div class="wb-tl__labels">
+          <span>0</span><span>24</span><span>48</span><span>72</span><span>96</span><span>120</span><span>{{ totalFrames }}</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- ---------------- 右侧对象 / 属性 ---------------- -->
+    <div class="wb-right">
+      <!-- 对象列表 -->
+      <div class="wb-panel__sec">
+        <div class="wb-panel__head">
+          <span>对象列表</span>
+          <div class="kab-spacer"></div>
+          <span style="font-size:11px;letter-spacing:0;text-transform:none;color:#a8b0c1">{{ objects.length }} 个</span>
+        </div>
+        <div class="wb-objtree">
+          <template v-for="grp in objectGroups" :key="grp.key">
+            <div class="wb-objtree__grp">{{ grp.label }}</div>
+            <div v-for="o in grp.items" :key="o.id" class="wb-objrow" :class="{ 'is-active': selId === o.id }" @click="select(o.id)">
+              <span class="wb-objrow__sw" :style="{ background: o.color }"></span>
+              <span>{{ o.type }} #{{ o.id }}</span>
+              <span class="wb-objrow__meta">{{ o.track ? 'track ' + o.track : 'frame' }}</span>
+            </div>
+          </template>
+        </div>
+      </div>
+
+      <!-- 模块选择器 (PRD §2.1 字段-人工依赖路由) -->
+      <div class="wb-panel__sec">
+        <div class="wb-panel__head">
+          <span>标注模块</span>
+          <div class="kab-spacer"></div>
+        </div>
+        <div class="wb-panel__body" style="padding:8px 12px">
+          <el-radio-group v-model="moduleKey" size="small" @change="onModuleChange">
+            <el-radio-button :value="m.key" v-for="m in modules" :key="m.key">
+              <span>{{ m.label }}</span>
+              <span class="kab-pill" :class="'kab-pill--' + m.priority.toLowerCase()" style="margin-left:6px;font-size:9px">{{ m.priority }}</span>
+            </el-radio-button>
+          </el-radio-group>
+        </div>
+      </div>
+
+      <!-- 模块面板容器 -->
+      <div class="wb-panel__sec" v-if="current">
+        <div class="wb-panel__head"><span>{{ activeModuleLabel }}</span></div>
+        <div class="wb-panel__body">
+
+          <!-- ============ 通用基础属性 (几何模式下显示) ============ -->
+          <template v-if="moduleKey === 'geometry'">
+            <div class="kab-field">
+              <div class="kab-field__label">对象</div>
+              <div style="font-size:13px;color:#2a3145;font-weight:600">{{ current.type }} #{{ current.id }}</div>
+            </div>
+            <div class="kab-field">
+              <div class="kab-field__label">几何类型</div>
+              <el-select v-model="current.type" style="width:100%" @change="markDirty">
+                <el-option v-for="t in geoTypes" :key="t" :label="t" :value="t" />
+              </el-select>
+            </div>
+            <div class="kab-field">
+              <div class="kab-field__label">类别 <span class="kab-field__req">*</span></div>
+              <el-select v-model="current.category" style="width:100%" @change="onCategoryChange">
+                <el-option v-for="c in categories" :key="c.id" :label="c.name" :value="c.name">
+                  <span style="display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:7px" :style="{ background: c.color }"></span>
+                  {{ c.name }}
+                </el-option>
+              </el-select>
+            </div>
+
+            <div class="kab-field">
+              <div class="kab-field__label">几何（归一化 0~1）</div>
+              <div class="wb-geom">
+                <div class="wb-geom__item"><div class="wb-geom__k">x</div><div class="wb-geom__v">{{ current.box ? current.box.x.toFixed(3) : '—' }}</div></div>
+                <div class="wb-geom__item"><div class="wb-geom__k">y</div><div class="wb-geom__v">{{ current.box ? current.box.y.toFixed(3) : '—' }}</div></div>
+                <div class="wb-geom__item"><div class="wb-geom__k">w</div><div class="wb-geom__v">{{ current.box ? current.box.w.toFixed(3) : '—' }}</div></div>
+                <div class="wb-geom__item"><div class="wb-geom__k">h</div><div class="wb-geom__v">{{ current.box ? current.box.h.toFixed(3) : '—' }}</div></div>
+              </div>
+              <div class="kab-field__hint">3D 框存 center + size + quaternion（Episode root frame）</div>
+            </div>
+
+            <div class="kab-divider"></div>
+
+            <div class="kab-field__label" style="font-size:11.5px;letter-spacing:.5px;color:#8b93a7;text-transform:uppercase;margin-bottom:10px">
+              动态字段 · 来自模板 v2
+            </div>
+
+            <template v-for="f in schemaFields" :key="f.key">
+              <div class="kab-field">
+                <div class="kab-field__label">
+                  {{ f.label }} <span v-if="f.required" class="kab-field__req">*</span>
+                </div>
+                <el-select v-if="f.type === 'enum'" v-model="current.attrs[f.key]" style="width:100%" @change="markDirty">
+                  <el-option v-for="o in f.options" :key="o" :label="o" :value="o" />
+                </el-select>
+                <el-radio-group v-else-if="f.type === 'boolean'" v-model="current.attrs[f.key]" @change="markDirty">
+                  <el-radio-button value="成功">✓ 成功</el-radio-button>
+                  <el-radio-button value="失败">✗ 失败</el-radio-button>
+                </el-radio-group>
+                <el-checkbox-group v-else-if="f.type === 'multi'" v-model="current.attrs[f.key]" @change="markDirty">
+                  <el-checkbox v-for="o in f.options" :key="o" :value="o" :label="o">{{ o }}</el-checkbox>
+                </el-checkbox-group>
+                <el-input-number v-else-if="f.type === 'number'" v-model="current.attrs[f.key]" style="width:100%" @change="markDirty"></el-input-number>
+                <el-input v-else v-model="current.attrs[f.key]" type="textarea" :rows="2" @input="markDirty"></el-input>
+              </div>
+            </template>
+
+            <div class="wb-warn" v-if="warnText">⚠ {{ warnText }}</div>
+
+            <div class="kab-flex" style="margin-top:14px">
+              <el-button size="small" type="danger" plain @click="delObject">删除对象</el-button>
+              <el-button size="small" @click="ElMessage.info('原型示意：复制到下一帧')">复制到下一帧</el-button>
+              <div class="kab-spacer"></div>
+              <el-button size="small" @click="undo">撤销</el-button>
+            </div>
+          </template>
+
+          <!-- ============ P0: Episode 成功判定 (独立面板，与时间轴分离) ============ -->
+          <template v-if="moduleKey === 'success'">
+            <div class="kab-note kab-note--warn" style="margin-bottom:12px">
+              <span class="kab-note__icon">⚠</span>
+              <span><strong>is_last</strong> 为只读（来自原始数据），<strong>is_terminal / reward</strong> 需在本面板显式判定。禁止依据 is_last 自动推导成功。</span>
+            </div>
+
+            <div class="kab-field">
+              <div class="kab-field__label">Episode</div>
+              <div style="font-size:13px;font-weight:600;color:#2a3145">{{ episodeKey }}</div>
+            </div>
+
+            <div class="kab-field">
+              <div class="kab-field__label">is_last (只读)</div>
+              <el-input v-model="epJudgment.isLast" readonly style="width:100%;background:#f5f5f5" />
+            </div>
+
+            <div class="kab-field">
+              <div class="kab-field__label">判定结果 <span class="kab-field__req">*</span></div>
+              <el-radio-group v-model="epJudgment.verdict" @change="markDirty">
+                <el-radio :label="o.key" v-for="o in judgmentOptions" :key="o.key">
+                  <div style="font-weight:500">{{ o.label }}</div>
+                  <div style="font-size:11.5px;color:#8b93a7;margin-top:2px">{{ o.desc }}</div>
+                </el-radio>
+              </el-radio-group>
+            </div>
+
+            <div class="kab-field" v-if="epJudgment.verdict">
+              <div class="kab-field__label">推导字段 (自动)</div>
+              <div class="wb-geom" style="margin-top:6px">
+                <div class="wb-geom__item"><div class="wb-geom__k">is_terminal</div><div class="wb-geom__v" :style="{ color: derivedTerminal ? '#18a058' : '#e04b4b' }">{{ derivedTerminal ? 'True' : 'False' }}</div></div>
+                <div class="wb-geom__item"><div class="wb-geom__k">reward</div><div class="wb-geom__v" :style="{ color: derivedReward === 1 ? '#18a058' : '#8b93a7' }">{{ derivedReward !== null ? derivedReward : '—' }}</div></div>
+              </div>
+            </div>
+
+            <div class="kab-field">
+              <div class="kab-field__label">AI 参考分数 (1–5) <span style="color:#e6a23c;font-size:11px">参考，非标签</span></div>
+              <el-rate v-model="epJudgment.referenceScore" :max="5" :show-score="true" :disabled="readonly" @change="markDirty" />
+              <div class="kab-field__hint" style="color:#e6a23c">仅作线索，不作为最终标签</div>
+            </div>
+
+            <div class="kab-field">
+              <div class="kab-field__label">success_labeled_by <span class="kab-field__req">*</span></div>
+              <el-select v-model="epJudgment.successLabeledBy" style="width:100%" @change="markDirty" placeholder="请选择">
+                <el-option label="人工判定" value="human" />
+                <el-option label="模型辅助人工" value="model_assisted_human" />
+                <el-option label="分类器自动" value="classifier" />
+              </el-select>
+            </div>
+
+            <div class="kab-field">
+              <div class="kab-field__label">备注 / 判定理由</div>
+              <el-input v-model="epJudgment.reason" type="textarea" :rows="3" @input="markDirty" placeholder="记录判定依据，如：关键帧丢失、物体遮挡等" />
+            </div>
+          </template>
+
+          <!-- ============ P0: language_instruction 双模式 ============ -->
+          <template v-else-if="moduleKey === 'instruction'">
+            <div class="kab-field">
+              <div class="kab-field__label">Episode</div>
+              <div style="font-size:13px;font-weight:600;color:#2a3145">{{ episodeKey }}</div>
+            </div>
+
+            <div class="kab-field">
+              <div class="kab-field__label">模式</div>
+              <el-radio-group v-model="instrSession.mode" @change="onInstrModeChange">
+                <el-radio-button :value="m.key" v-for="m in languageModes" :key="m.key">
+                  <div style="font-weight:500">{{ m.label }}</div>
+                  <div style="font-size:11px;color:#8b93a7">{{ m.alias }}</div>
+                </el-radio-button>
+              </el-radio-group>
+            </div>
+
+            <!-- Mode A: 受控词汇/固定句式 -->
+            <template v-if="instrSession.mode === 'A'">
+              <div class="kab-divider"></div>
+              <div class="kab-note kab-note--info" style="margin:8px 0">
+                <span class="kab-note__icon">📋</span>
+                <span>词表先行 · 锁定选择 · 禁止自由撰写 · 无匹配触发「词表扩充申请」</span>
+              </div>
+
+              <div class="kab-field">
+                <div class="kab-field__label">选择指令 <span class="kab-field__req">*</span></div>
+                <el-select v-model="instrSession.selectedText" style="width:100%" @change="markDirty" placeholder="从词表选择" filterable>
+                  <el-option v-for="w in instructionWordTable" :key="w.id" :label="w.text" :value="w.text">
+                    <span>{{ w.text }}</span>
+                    <span class="kab-pill kab-pill--muted" style="margin-left:8px;font-size:9px">{{ w.category }}</span>
+                  </el-option>
+                </el-select>
+              </div>
+
+              <div class="kab-field">
+                <div class="kab-field__label">校验状态</div>
+                <div class="wb-warn" v-if="instrValidation.errors.length" style="margin-top:6px">
+                  <div v-for="e in instrValidation.errors" :key="e" style="color:#e04b4b">✗ {{ e }}</div>
+                </div>
+                <div v-else class="kab-note kab-note--success" style="margin-top:6px">
+                  <span class="kab-note__icon">✓</span><span>校验通过：动词开头、物体名具体、单一表述、语言一致</span>
+                </div>
+              </div>
+
+              <div class="kab-field">
+                <div class="kab-field__label">词表扩充申请</div>
+                <el-button size="small" type="primary" @click="requestWordTableExpand" :disabled="readonly">提交扩充申请</el-button>
+                <div class="kab-field__hint">当无匹配词表项时触发；管理员审批后同步至所有标注者</div>
+              </div>
+            </template>
+
+            <!-- Mode B: 众包多指令 -->
+            <template v-else>
+              <div class="kab-divider"></div>
+              <div class="kab-note kab-note--info" style="margin:8px 0">
+                <span class="kab-note__icon">👥</span>
+                <span>同一 episode 分发最多 3 席独立撰写，互不可见。LLM 仅提供归一化建议，不自动替换原文。</span>
+              </div>
+
+              <div class="kab-field" v-for="(seat, idx) in instrSession.seats" :key="seat.seat">
+                <div class="kab-field__label" style="display:flex;align-items:center;gap:8px">
+                  <span>席位 {{ seat.seat }} {{ seat.status === 'done' ? '✓' : '' }}</span>
+                  <el-tag :type="seat.status === 'done' ? 'success' : (seat.status === 'draft' ? 'warning' : 'info')" size="small">{{ seat.status }}</el-tag>
+                </div>
+                <el-input v-model="seat.text" type="textarea" :rows="2" :disabled="readonly || seat.status === 'done'" @input="markDirty" placeholder="撰写指令..." />
+                <div v-if="seat.llmSuggestion" class="kab-field" style="margin-top:6px;padding-top:0">
+                  <div class="kab-field__label" style="color:#8b93a7;font-size:11px">LLM 归一化建议</div>
+                  <div class="kab-note" style="background:#f0f7ff;border-color:#d4e2ff;padding:6px 8px">
+                    <span style="font-size:12px">{{ seat.llmSuggestion }}</span>
+                    <div style="display:flex;gap:8px;margin-top:6px">
+                      <el-button size="small" @click="seat.adopted = true; markDirty()">采纳</el-button>
+                      <el-button size="small" @click="seat.adopted = false; markDirty()">忽略</el-button>
+                    </div>
+                    <div v-if="seat.adopted !== null" class="kab-field__hint" :style="{ color: seat.adopted ? '#18a058' : '#e04b4b' }">
+                      已{{ seat.adopted ? '采纳' : '忽略' }}建议
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="kab-field" style="margin-top:12px">
+                <div class="kab-field__label">黄金集一致性门槛</div>
+                <div class="kab-note kab-note--warn" style="padding:8px">
+                  <span class="kab-note__icon">ⓘ</span>
+                  <span>每批 ≥ 5% 黄金集 episode；一致性低于阈值 → 整批强制复核</span>
+                </div>
+              </div>
+            </template>
+          </template>
+
+          <!-- ============ P1: 点云语义分割 (正/负点提示 + 三视图) ============ -->
+          <template v-else-if="moduleKey === 'segmentation'">
+            <div class="kab-field">
+              <div class="kab-field__label">Episode / 帧</div>
+              <div style="font-size:13px;font-weight:600;color:#2a3145">{{ pcSegMock.ep }} / frame {{ pcSegMock.frame }}</div>
+            </div>
+
+            <div class="kab-field">
+              <div class="kab-field__label">AI 初始分割</div>
+              <div class="wb-geom" style="margin-top:6px">
+                <div class="wb-geom__item"><div class="wb-geom__k">类别</div><div class="wb-geom__v" :style="{ color: getSegColor(pcSegMock.aiMask.category) }">{{ pcSegMock.aiMask.category }}</div></div>
+                <div class="wb-geom__item"><div class="wb-geom__k">置信度</div><div class="wb-geom__v">{{ pcSegMock.aiMask.confidence }}</div></div>
+                <div class="wb-geom__item"><div class="wb-geom__k">参考 IoU</div><div class="wb-geom__v">{{ pcSegMock.aiMask.iouReference }}</div></div>
+              </div>
+            </div>
+
+            <div class="kab-divider"></div>
+
+            <div class="kab-field">
+              <div class="kab-field__label" style="display:flex;align-items:center;gap:8px">
+                <span>正/负点提示修正</span>
+                <el-radio-group v-model="pcPointMode" size="small" style="margin-left:auto">
+                  <el-radio-button :value="'pos'">正点 (添加)</el-radio-button>
+                  <el-radio-button :value="'neg'">负点 (排除)</el-radio-button>
+                </el-radio-group>
+              </div>
+              <div class="kab-field__hint">在画布点击添加点；正点=添加区域、负点=排除区域。操作在三视图同步高亮。</div>
+
+              <div class="wb-geom" style="margin-top:8px">
+                <div class="wb-geom__item"><div class="wb-geom__k">正点数</div><div class="wb-geom__v">{{ pcSegMock.positivePoints.length }}</div></div>
+                <div class="wb-geom__item"><div class="wb-geom__k">负点数</div><div class="wb-geom__v">{{ pcSegMock.negativePoints.length }}</div></div>
+                <div class="wb-geom__item"><div class="wb-geom__k">用户修正次数</div><div class="wb-geom__v">{{ pcSegMock.userEdits }}</div></div>
+              </div>
+            </div>
+
+            <div class="kab-field">
+              <div class="kab-field__label">类别 (封闭词表)</div>
+              <el-select v-model="pcSegMock.aiMask.category" style="width:100%" @change="markDirty">
+                <el-option v-for="c in pcSemanticCategories" :key="c.id" :label="c.name" :value="c.name">
+                  <span style="display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:7px" :style="{ background: c.color }"></span>
+                  {{ c.name }}
+                </el-option>
+              </el-select>
+              <div class="kab-field__hint">词表外触发「类别扩充」流程</div>
+            </div>
+
+            <div class="kab-divider"></div>
+
+            <div class="kab-field">
+              <div class="kab-field__label">三视图同步</div>
+              <el-radio-group v-model="pcTriView" size="small" @change="onTriViewChange">
+                <el-radio-button :value="v.name" v-for="v in pcSegMock.triViews" :key="v.name">{{ v.name }}</el-radio-button>
+              </el-radio-group>
+              <div class="kab-field__hint">俯视 / 前视 / 侧视 + 对应 RGB，操作在所有视图同步高亮</div>
+            </div>
+
+            <div class="kab-divider"></div>
+
+            <div class="kab-field">
+              <div class="kab-field__label">质检指标 (阻断提交)</div>
+              <div class="wb-geom" style="margin-top:6px">
+                <div class="wb-geom__item"><div class="wb-geom__k">当前 IoU</div><div class="wb-geom__v" :style="{ color: pcSegMock.iouCurrent >= 0.95 ? '#18a058' : '#e04b4b' }">{{ pcSegMock.iouCurrent }} <span style="font-size:10px;color:#8b93a7">/ ≥ 0.95</span></div></div>
+                <div class="wb-geom__item"><div class="wb-geom__k">当前准确率</div><div class="wb-geom__v" :style="{ color: pcSegMock.accuracyCurrent >= 0.98 ? '#18a058' : '#e04b4b' }">{{ pcSegMock.accuracyCurrent }} <span style="font-size:10px;color:#8b93a7">/ ≥ 0.98</span></div></div>
+              </div>
+              <div class="wb-warn" v-if="pcSegMock.iouCurrent < 0.95 || pcSegMock.accuracyCurrent < 0.98" style="margin-top:8px">
+                ⚠ 未达标：IoU ≥ 0.95 且 准确率 ≥ 98% 方可进入合格池，否则自动回退或转高级复核员
+              </div>
+              <div v-else class="kab-note kab-note--success" style="margin-top:8px">
+                <span class="kab-note__icon">✓</span><span>质检通过，可提交</span>
+              </div>
+            </div>
+
+            <div class="kab-field" style="margin-top:12px">
+              <el-button size="small" type="primary" :disabled="readonly || pcSegMock.iouCurrent < 0.95 || pcSegMock.accuracyCurrent < 0.98" @click="submitSegmentation">提交分割结果</el-button>
+              <el-button size="small" @click="ElMessage.info('原型示意：标记需共识复核')">标记需共识复核</el-button>
+            </div>
+          </template>
+
+          <!-- ============ P1: 6D 位姿 / 抓取姿态 ============ -->
+          <template v-else-if="moduleKey === 'pose'">
+            <div class="kab-field">
+              <div class="kab-field__label">Episode / 帧</div>
+              <div style="font-size:13px;font-weight:600;color:#2a3145">{{ episodeKey }} / frame {{ frame }}</div>
+            </div>
+
+            <div class="kab-field">
+              <div class="kab-field__label">AI 候选抓取位姿 (坐标系三轴可视化)</div>
+              <div v-for="c in graspPoseCandidates" :key="c.id" class="kab-card" style="margin-top:8px;padding:10px;position:relative" :class="{ 'is-sel': selPoseId === c.id }" @click="selPoseId = c.id">
+                <div style="display:flex;align-items:center;gap:10px">
+                  <div style="display:flex;align-items:center;gap:6px">
+                    <span class="kab-pill" :class="c.feasible ? 'kab-pill--ok' : 'kab-pill--err'" style="font-size:10px">{{ c.feasible ? '可行' : '不可行' }}</span>
+                    <span style="font-weight:600">候选 #{{ c.rank }}</span>
+                    <span class="kab-muted">置信度 {{ c.confidence }}</span>
+                  </div>
+                  <el-tag v-if="c.warning" type="warning" size="small" style="margin-left:auto">{{ c.warning }}</el-tag>
+                </div>
+                <div class="wb-geom" style="margin-top:8px">
+                  <div class="wb-geom__item"><div class="wb-geom__k">平移</div><div class="wb-geom__v">[{{ c.translation.map(v => v.toFixed(3)).join(', ') }}] m</div></div>
+                  <div class="wb-geom__item"><div class="wb-geom__k">四元数</div><div class="wb-geom__v">[{{ c.quaternion.map(v => v.toFixed(3)).join(', ') }}]</div></div>
+                </div>
+                <div v-if="c.warning" class="wb-warn" style="margin-top:6px;font-size:11px">⚠ {{ c.warning }}</div>
+              </div>
+            </div>
+
+            <div class="kab-divider"></div>
+
+            <div class="kab-field">
+              <div class="kab-field__label">ROS 坐标系精度校验 (提交时实时反馈)</div>
+              <div class="wb-geom" style="margin-top:6px">
+                <div class="wb-geom__item"><div class="wb-geom__k">坐标误差</div><div class="wb-geom__v" :style="{ color: posePrecision.coordError <= posePrecision.thresholdMm ? '#18a058' : '#e04b4b' }">{{ posePrecision.coordError }} mm <span style="font-size:10px;color:#8b93a7">/ ≤ {{ posePrecision.thresholdMm }} mm</span></div></div>
+                <div class="wb-geom__item"><div class="wb-geom__k">投影误差</div><div class="wb-geom__v" :style="{ color: posePrecision.projError <= posePrecision.thresholdPx ? '#18a058' : '#e04b4b' }">{{ posePrecision.projError }} px <span style="font-size:10px;color:#8b93a7">/ ≤ {{ posePrecision.thresholdPx }} px</span></div></div>
+              </div>
+              <div class="wb-warn" v-if="posePrecision.coordError > posePrecision.thresholdMm || posePrecision.projError > posePrecision.thresholdPx" style="margin-top:8px">
+                ⚠ 超过阈值：显式警告并阻止提交，或标记「精度存疑」进特殊复核通道
+              </div>
+              <div v-else class="kab-note kab-note--success" style="margin-top:8px">
+                <span class="kab-note__icon">✓</span><span>精度达标，可提交</span>
+              </div>
+            </div>
+
+            <div class="kab-divider"></div>
+
+            <div class="kab-field">
+              <div class="kab-field__label">物理可行性属性 (随 RLDS 自定义字段导出)</div>
+              <el-checkbox-group v-model="selPoseFeasibility" @change="markDirty">
+                <el-checkbox v-for="a in feasibilityAttrs" :key="a.key" :value="a.key" :label="a.label" :disabled="readonly" />
+              </el-checkbox-group>
+            </div>
+
+            <div class="kab-divider"></div>
+
+            <div class="kab-field">
+              <div class="kab-field__label">可供性区域联动 (位姿必须锚定在已确认的可供性区域)</div>
+              <el-select v-model="selPoseAffordanceId" style="width:100%" @change="markDirty" placeholder="选择锚定的可供性区域">
+                <el-option v-for="a in affordanceAreas" :key="a.id" :label="a.label" :value="a.id">
+                  <span style="display:flex;align-items:center;gap:8px">
+                    <span style="display:inline-block;width:10px;height:10px;border-radius:2px" :style="{ background: a.color }"></span>
+                    {{ a.label }} ({{ a.confidence }}) {{ a.confirmed ? '✓已确认' : '○未确认' }}
+                  </span>
+                </el-option>
+              </el-select>
+              <div class="wb-warn" v-if="selPoseAffordanceId && !affordanceAreas.find(a => a.id === selPoseAffordanceId)?.confirmed" style="margin-top:6px">
+                ⚠ 所选可供性区域未确认，位姿可能「悬空」
+              </div>
+              <div class="kab-field__hint">避免位姿悬空：一个位姿必须锚定在一个已确认的可供性区域上</div>
+            </div>
+
+            <div class="kab-field" style="margin-top:12px">
+              <el-button size="small" type="primary" :disabled="readonly || posePrecision.coordError > posePrecision.thresholdMm || posePrecision.projError > posePrecision.thresholdPx" @click="submitPose">确认并提交位姿</el-button>
+              <el-button size="small" type="danger" plain @click="markPosePrecisionDoubt">标记「精度存疑」进 L4</el-button>
+            </div>
+          </template>
+
+          <!-- ============ P1: 技能 / 动作阶段 (时间轴分段 + 0.1s 容差) ============ -->
+          <template v-else-if="moduleKey === 'skill'">
+            <div class="kab-field">
+              <div class="kab-field__label">Episode</div>
+              <div style="font-size:13px;font-weight:600;color:#2a3145">{{ episodeKey }}</div>
+            </div>
+
+            <div class="kab-field">
+              <div class="kab-field__label">模型初始分段 (技能标签 + 起止时间戳)</div>
+              <div v-for="s in skillStagesMock" :key="s.id" class="kab-card" style="margin-top:8px;padding:10px;border-left:3px solid" :style="{ borderColor: s.color }" :class="{ 'boundary-disputed': s.boundaryDisputed }">
+                <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+                  <span style="font-weight:600;color:#1e2434">{{ s.label }}</span>
+                  <el-tag size="small" :style="{ background: s.color, color: '#fff' }">{{ s.start.toFixed(1) }}s – {{ s.end.toFixed(1) }}s</el-tag>
+                  <span class="kab-muted">置信度 {{ s.confidence }}</span>
+                  <el-tag v-if="s.boundaryDisputed" type="warning" size="small">需共识复核</el-tag>
+                </div>
+                <div class="kab-field" style="margin-top:6px;padding-top:0">
+                  <div class="kab-field__label">分层标签 (任务配置阶段定义)</div>
+                  <el-select v-model="s.label" style="width:100%;max-width:300px" @change="markDirty" placeholder="选择技能标签">
+                    <el-option-group v-for="g in skillHierarchy" :key="g.id" :label="g.label">
+                      <el-option v-for="c in g.children" :key="c.id" :label="c.label" :value="c.label" />
+                    </el-option-group>
+                    <el-option v-for="g in skillHierarchy" :key="g.id" :label="g.label" :value="g.label" v-if="!g.children.length" />
+                  </el-select>
+                </div>
+                <div class="wb-warn" v-if="s.boundaryDisputed" style="margin-top:6px;font-size:11px">
+                  ⚠ 边界模糊：已标记「需共识复核」→ 进入多人独立标注 + 共识比对流程
+                </div>
+              </div>
+            </div>
+
+            <div class="kab-divider"></div>
+
+            <div class="kab-field">
+              <div class="kab-field__label">边界微调 (拖拽时间轴，0.1s 容差吸附最近关键帧/接触事件)</div>
+              <div class="wb-geom" style="margin-top:6px">
+                <div class="wb-geom__item"><div class="wb-geom__k">容差</div><div class="wb-geom__v">≤ 0.1s</div></div>
+                <div class="wb-geom__item"><div class="wb-geom__k">自动吸附</div><div class="wb-geom__v">关键帧 / 接触事件</div></div>
+              </div>
+              <div class="kab-field__hint">技能边界时间戳与点云帧索引对齐</div>
+            </div>
+
+            <div class="kab-field">
+              <div class="kab-field__label">接触事件 (自动提取 / 手动确认)</div>
+              <div v-for="e in contactEvents" :key="e.time" class="wb-geom" style="margin-top:4px;padding:6px 0;border-top:1px dashed var(--kab-border)">
+                <div class="wb-geom__item"><div class="wb-geom__k">时间</div><div class="wb-geom__v">{{ e.time }}s</div></div>
+                <div class="wb-geom__item"><div class="wb-geom__k">类型</div><div class="wb-geom__v">{{ e.type }}</div></div>
+                <div class="wb-geom__item"><div class="wb-geom__k">物体</div><div class="wb-geom__v">{{ e.obj }}</div></div>
+                <div class="wb-geom__item"><div class="wb-geom__k">帧索引</div><div class="wb-geom__v">{{ e.frame }}</div></div>
+              </div>
+            </div>
+
+            <div class="kab-field" style="margin-top:12px">
+              <el-button size="small" type="primary" :disabled="readonly" @click="submitSkillStages">提交技能分段</el-button>
+              <el-button size="small" @click="ElMessage.info('原型示意：标记边界模糊项需共识复核')">标记需共识复核</el-button>
+            </div>
+          </template>
+
+          <!-- ============ P2: 场景级空间关系与可供性 ============ -->
+          <template v-else-if="moduleKey === 'relation'">
+            <div class="kab-field">
+              <div class="kab-field__label">Episode</div>
+              <div style="font-size:13px;font-weight:600;color:#2a3145">{{ episodeKey }}</div>
+            </div>
+
+            <div class="kab-field">
+              <div class="kab-field__label">空间关系 (点选两个物体 + 选择关系类型，构建场景图)</div>
+              <div v-for="r in spatialRelationsMock" :key="r.id" class="kab-card" style="margin-top:8px;padding:10px">
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                  <span style="font-weight:500">{{ r.subject }}</span>
+                  <el-select v-model="r.predicate" style="width:120px" @change="markDirty" placeholder="关系">
+                    <el-option label="支撑" value="支撑" />
+                    <el-option label="包含" value="包含" />
+                    <el-option label="毗邻" value="毗邻" />
+                  </el-select>
+                  <span style="font-weight:500">{{ r.object }}</span>
+                  <span class="kab-muted">置信度 {{ r.confidence }}</span>
+                  <el-switch v-model="r.locked" :disabled="readonly" @change="markDirty" inline-prompt active-text="锁定" inactive-text="编辑" />
+                </div>
+              </div>
+              <div class="kab-field" style="margin-top:8px;padding-top:0">
+                <el-button size="small" @click="addSpatialRelation" :disabled="readonly">＋ 添加关系</el-button>
+              </div>
+            </div>
+
+            <div class="kab-divider"></div>
+
+            <div class="kab-field">
+              <div class="kab-field__label">功能/状态/可操作性属性 (提交前校验完备性，缺项阻止提交)</div>
+              <div v-for="o in objectAttributesMock" :key="o.id" class="kab-card" style="margin-top:8px;padding:10px">
+                <div style="font-weight:600;margin-bottom:8px">{{ o.name }}</div>
+                <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;font-size:12px">
+                  <div>
+                    <div style="color:#8b93a7;font-size:10.5px;margin-bottom:4px">功能属性</div>
+                    <el-checkbox-group v-model="o.functions" @change="markDirty">
+                      <el-checkbox v-for="f in ['可抓取','可推动','可盛放']" :key="f" :value="f" :label="f" :disabled="readonly" />
+                    </el-checkbox-group>
+                  </div>
+                  <div>
+                    <div style="color:#8b93a7;font-size:10.5px;margin-bottom:4px">状态属性</div>
+                    <el-checkbox-group v-model="o.states" @change="markDirty">
+                      <el-checkbox v-for="s in ['开','关','空','满','静止','运动']" :key="s" :value="s" :label="s" :disabled="readonly" />
+                    </el-checkbox-group>
+                  </div>
+                  <div>
+                    <div style="color:#8b93a7;font-size:10.5px;margin-bottom:4px">可操作性</div>
+                    <el-checkbox-group v-model="o.operability" @change="markDirty">
+                      <el-checkbox v-for="op in ['适合右手抓取','适合左手抓取','仅可从上方接近','可从侧面接近']" :key="op" :value="op" :label="op" :disabled="readonly" />
+                    </el-checkbox-group>
+                  </div>
+                </div>
+                <div class="wb-warn" v-if="!o.complete" style="margin-top:8px;font-size:11px">⚠ 属性不完备，提交将被阻止</div>
+                <div v-else class="kab-note kab-note--success" style="margin-top:8px;padding:4px 8px;font-size:11px"><span class="kab-note__icon">✓</span><span>完备</span></div>
+              </div>
+            </div>
+
+            <div class="kab-divider"></div>
+
+            <div class="kab-field">
+              <div class="kab-field__label">可供性热力图 (区域级确认/否决/修正)</div>
+              <div v-for="a in affordanceAreas" :key="a.id" class="kab-card" style="margin-top:8px;padding:10px">
+                <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+                  <span style="display:inline-block;width:12px;height:12px;border-radius:3px" :style="{ background: a.color }"></span>
+                  <span style="font-weight:500">{{ a.label }}</span>
+                  <span class="kab-muted">置信度 {{ a.confidence }}</span>
+                  <el-radio-group v-model="a.confirmed" style="margin-left:auto" @change="markDirty">
+                    <el-radio-button :value="true" size="small">确认</el-radio-button>
+                    <el-radio-button :value="false" size="small">否决</el-radio-button>
+                    <el-radio-button :value="null" size="small">修正</el-radio-button>
+                  </el-radio-group>
+                </div>
+              </div>
+            </div>
+
+            <div class="kab-field" style="margin-top:12px">
+              <el-button size="small" type="primary" :disabled="readonly || !allAttributesComplete" @click="submitRelations">提交空间关系与可供性</el-button>
+            </div>
+          </template>
+
+        </div>
+      </div>
+
+      <div v-else class="wb-panel__sec">
+        <div class="wb-panel__head"><span>属性面板</span></div>
+        <div class="wb-panel__body">
+          <div class="kab-note kab-note--info">
+            <span class="kab-note__icon">ⓘ</span><span>在画布或对象列表中选择一个对象以编辑属性。</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 草稿箱 -->
+      <div class="wb-draft">
+        <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px">
+          <span>📦 本地草稿箱</span>
+          <span class="kab-pill kab-pill--muted">2 条</span>
+        </div>
+        <div style="line-height:1.7">
+          · 帧 130 手部朝向修改 · 12:41:07<br />
+          · 新建 2D 多边形 #a6 · 12:40:52
+        </div>
+        <el-button link type="primary" size="small" style="margin-top:4px" @click="ElMessage.info('原型示意：补传本地草稿')">网络恢复后自动补传</el-button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 提交弹窗 ==================== -->
+  <el-dialog v-model="submitVisible" title="提交审核" width="560px">
+    <div class="kab-kv"><span class="kab-kv__k">对象统计</span><span class="kab-kv__v">3D框 {{ stat3d }} · 2D框 {{ stat2d }} · 多边形 {{ statPoly }} · 轨迹 {{ statTrack }} · 关键点 {{ statKp }}</span></div>
+    <div class="kab-kv"><span class="kab-kv__k">覆盖帧</span><span class="kab-kv__v">{{ totalFrames }} / {{ totalFrames }} (100%)</span></div>
+    <div class="kab-kv"><span class="kab-kv__k">必填校验</span><span class="kab-kv__v" :style="{ color: l1AllPass ? '#18a058' : '#e04b4b' }">{{ l1AllPass ? '✓ 通过' : '✗ 未通过' }}</span></div>
+
+    <!-- 模块级 L1 校验详情 -->
+    <div v-if="l1Details.length" style="margin-top:8px">
+      <div class="kab-field__label" style="font-size:11.5px;margin-bottom:6px">模块级 L1 自动校验 (PRD §3.1)</div>
+      <div v-for="d in l1Details" :key="d.key" class="kab-kv" style="padding:6px 0;font-size:12px">
+        <span :class="d.pass ? 'kab-kv__k' : ''" :style="{ color: d.pass ? '#18a058' : '#e04b4b' }">{{ d.pass ? '✓' : '✗' }} {{ d.label }}</span>
+        <span v-if="d.detail" class="kab-muted" style="font-size:11px">{{ d.detail }}</span>
+      </div>
+    </div>
+
+    <div class="kab-kv"><span class="kab-kv__k">警告</span><span class="kab-kv__v" style="color:#e6a23c">帧 130「手部朝向」未填写（不影响提交）</span></div>
+    <div class="kab-divider"></div>
+    <div class="kab-note kab-note--info">
+      <span class="kab-note__icon">ⓘ</span>
+      <span>提交后本页转为只读，仍可浏览与播放，并可查看审核意见。L1 校验未通过将阻止提交或标记需复核。</span>
+    </div>
+    <template #footer>
+      <el-button @click="submitVisible = false">取消</el-button>
+      <el-button type="primary" @click="doSubmit" :loading="submitting" :disabled="!l1AllPass && !readonly">确认提交</el-button>
+    </template>
+  </el-dialog>
+</div>
+
+<!-- CDN -->
+<script src="https://cdn.jsdelivr.net/npm/vue@3.4.21/dist/vue.global.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/element-plus@2.7.6/dist/index.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/element-plus@2.7.6/dist/locale/zh-cn.min.js"></script>
+<script src="./assets/mock.js"></script>
+
+<script>
+const { createApp, ref, reactive, computed, onMounted, onUnmounted } = Vue;
+
+const app = createApp({
+  setup() {
+    const Auth = window.KAB_AUTH;
+    if (!Auth.guardOrRedirect()) return {};
+    const M = window.KAB_MOCK;
+
+    /* ------------------------------------------------------------ 状态 */
+    const totalFrames = 132;
+    const frame = ref(128);
+    const tool = ref('select');
+    const selId = ref('a1');
+    const playing = ref(false);
+    const speed = ref(1);
+    const saveState = ref('saved');   // dirty | saving | saved | error
+    const savedAt = ref('14:32:10');
+    const submitVisible = ref(false);
+    const submitting = ref(false);
+    const readonly = ref(false);
+
+    const showPc = ref(true);
+    const showGrid = ref(true);
+    const showAxis = ref(true);
+    const showProj = ref(true);
+    const showTrail = ref(true);
+
+    const ch = reactive({ front: true, side: false, lidar: true, imu: true });
+
+    const objects = ref(JSON.parse(JSON.stringify(M.annotations)));
+    const schemaFields = M.templates[0].fields;
+    const categories = M.categories;
+
+    const geoTypes = ['2D框', '3D旋转框', '2D多边形', '3D多边形', '关键点', '轨迹', '点云分割'];
+
+    const tools = [
+      { key: 'V', icon: '▣', label: '选择' },
+      { key: 'B', icon: '▭', label: '2D 框' },
+      { key: 'R', icon: '▱', label: '旋转框' },
+      { key: 'P', icon: '⬠', label: '多边形' },
+      { key: 'C', icon: '⬦', label: '3D 框' },
+      { key: 'T', icon: '⌇', label: '轨迹' },
+      { key: 'K', icon: '✛', label: '关键点' },
+      { key: 'S', icon: '⬡', label: '点云刷' }
+    ];
+
+    const currentToolLabel = computed(() => (tools.find(t => t.key === tool.value) || {}).label || '');
+    const current = computed(() => objects.value.find(o => o.id === selId.value) || null);
+
+    /* -------------------------------------------------------- 派生视图 */
+    /* frame-scoped 对象仅在所属帧显示；track-scoped（track>0）跨帧常驻 */
+    const inFrame = (a) => a.track > 0 || a.frame === frame.value;
+    const visible2d = computed(() => objects.value.filter(a => a.box && a.type !== '轨迹' && inFrame(a)));
+    const visible3d = computed(() => objects.value.filter(a => a.box3d && inFrame(a)));
+    const projBoxes = computed(() => objects.value.filter(a => a.box3d && a.box && inFrame(a)));
+
+    const objectGroups = computed(() => {
+      const byFrame = {};
+      objects.value.forEach(o => {
+        const k = 'f' + o.frame;
+        (byFrame[k] = byFrame[k] || []).push(o);
+      });
+      return Object.keys(byFrame).sort().map(k => ({
+        key: k,
+        label: 'ep_0007:' + k,
+        items: byFrame[k]
+      }));
+    });
+
+    const camIdx = computed(() => frame.value);                                  // cam 30fps 1:1
+    const lidarIdx = computed(() => Math.floor(frame.value / 3));                // lidar 10fps 每 3 帧 1 帧
+    const pcInterpolated = computed(() => frame.value % 3 !== 0);
+
+    const headPos = computed(() => (frame.value / totalFrames * 100).toFixed(2) + '%');
+    const keyframes = computed(() => [12, 26, 41, 58, 73, 88].map(f => (f / totalFrames * 100).toFixed(2)));
+    const spots = computed(() => [8, 35, 62, 90].map(f => (f / totalFrames * 100).toFixed(2)));
+
+    /* 伪点云 / 轨迹散点 */
+    const pcDots = (() => {
+      const r = M.utils.rnd(77);
+      return Array.from({ length: 220 }, () => [ (r() * 96).toFixed(1), (r() * 88 + 6).toFixed(1) ]);
+    })();
+    const trailDots = [
+      [26, 62], [31, 58], [36, 53], [41, 49], [46, 46], [51, 44],
+      [56, 43], [61, 44], [66, 47], [71, 52], [75, 58], [78, 64]
+    ];
+
+    /* 保存指示 */
+    const saveStateClass = computed(() => ({
+      'is-dirty': saveState.value === 'dirty',
+      'is-saving': saveState.value === 'saving',
+      'is-error': saveState.value === 'error'
+    }));
+    const saveText = computed(() => {
+      if (readonly.value) return '已提交 · 只读';
+      if (saveState.value === 'dirty') return '● 未保存';
+      if (saveState.value === 'saving') return '⟳ 保存中…';
+      if (saveState.value === 'error') return '⚠ 保存失败（已转本地草稿箱）';
+      return '✓ 已保存 ' + savedAt.value;
+    });
+
+    /* 统计 */
+    const stat3d = computed(() => objects.value.filter(o => o.type === '3D旋转框').length);
+    const stat2d = computed(() => objects.value.filter(o => o.type === '2D框').length);
+    const statPoly = computed(() => objects.value.filter(o => o.type.includes('多边形')).length);
+    const statTrack = computed(() => objects.value.filter(o => o.type === '轨迹').length);
+    const statKp = computed(() => objects.value.filter(o => o.type === '关键点').length);
+
+    const warnText = computed(() => {
+      const a = current.value;
+      if (!a) return '';
+      const missing = schemaFields.filter(f => f.required && !a.attrs[f.key]);
+      if (missing.length) return `帧 ${a.frame} 的「${missing.map(f => f.label).join('、')}」未填写`;
+      return '';
+    });
+
+    /* L1 自动校验 (PRD §3.1) */
+    const l1Details = computed(() => {
+      const details = [];
+      // 基础几何校验
+      details.push({ key: 'geometry', label: '几何完整性', pass: stat3d.value > 0 || stat2d.value > 0, detail: `3D框${stat3d.value} 2D框${stat2d.value}` });
+      details.push({ key: 'required_fields', label: '必填字段完备', pass: !warnText.value, detail: warnText.value || '无缺项' });
+
+      // 模块特定校验
+      if (moduleKey.value === 'success') {
+        details.push({ key: 'verdict', label: '成功判定已选', pass: !!epJudgment.verdict, detail: epJudgment.verdict || '未选择' });
+        details.push({ key: 'labeled_by', label: 'success_labeled_by 已填', pass: !!epJudgment.successLabeledBy, detail: epJudgment.successLabeledBy || '未选择' });
+      }
+      if (moduleKey.value === 'instruction') {
+        if (instrSession.mode === 'A') {
+          details.push({ key: 'instr_locked', label: '受控模式已选指令', pass: !!instrSession.selectedText, detail: instrSession.selectedText || '未选择' });
+          details.push({ key: 'instr_valid', label: '指令校验通过', pass: instrValidation.value.errors.length === 0, detail: instrValidation.value.errors.join('; ') || '通过' });
+        } else {
+          const doneSeats = instrSession.seats.filter(s => s.status === 'done').length;
+          details.push({ key: 'instr_seats', label: '众包席位完成度', pass: doneSeats >= 1, detail: `${doneSeats}/3 席已完成` });
+        }
+      }
+      if (moduleKey.value === 'segmentation') {
+        details.push({ key: 'seg_iou', label: '分割 IoU ≥ 0.95', pass: pcSegMock.iouCurrent >= 0.95, detail: `当前 ${pcSegMock.iouCurrent}` });
+        details.push({ key: 'seg_acc', label: '分割准确率 ≥ 0.98', pass: pcSegMock.accuracyCurrent >= 0.98, detail: `当前 ${pcSegMock.accuracyCurrent}` });
+      }
+      if (moduleKey.value === 'pose') {
+        details.push({ key: 'pose_coord', label: '坐标误差 ≤ 8mm', pass: posePrecision.coordError <= posePrecision.thresholdMm, detail: `${posePrecision.coordError}mm` });
+        details.push({ key: 'pose_proj', label: '投影误差 ≤ 3px', pass: posePrecision.projError <= posePrecision.thresholdPx, detail: `${posePrecision.projError}px` });
+        details.push({ key: 'pose_anchor', label: '位姿锚定可供性区域', pass: !!selPoseAffordanceId.value, detail: selPoseAffordanceId.value || '未锚定' });
+      }
+      if (moduleKey.value === 'skill') {
+        details.push({ key: 'skill_boundary', label: '技能边界容差 ≤ 0.1s', pass: true, detail: '原型示意' });
+      }
+      if (moduleKey.value === 'relation') {
+        details.push({ key: 'attr_complete', label: '功能/状态/可操作性完备', pass: allAttributesComplete.value, detail: allAttributesComplete.value ? '完备' : '有缺项' });
+      }
+      return details;
+    });
+    const l1AllPass = computed(() => l1Details.value.every(d => d.pass));
+
+    /* --------------------------------------------------------- 交互动作 */
+    function select(id) {
+      selId.value = id;
+      const o = objects.value.find(x => x.id === id);
+      if (o && o.frame !== frame.value) frame.value = o.frame;
+    }
+
+    function onCategoryChange() { markDirty(); }
+
+    function markDirty() {
+      if (readonly.value) return;
+      saveState.value = 'dirty';
+      scheduleSave();
+    }
+
+    /* 3s 防抖自动保存 */
+    let saveTimer = null;
+    function scheduleSave() {
+      if (saveTimer) clearTimeout(saveTimer);
+      saveTimer = setTimeout(() => doSave(true), 3000);
+    }
+    function doSave(isAuto) {
+      if (readonly.value) return;
+      saveState.value = 'saving';
+      setTimeout(() => {
+        saveState.value = 'saved';
+        savedAt.value = new Date().toTimeString().slice(0, 8);
+        if (!isAuto) ElMessage.success('草稿已保存（写入 annotation_history · SAVE_DRAFT）');
+      }, 700);
+    }
+    function manualSave() { if (saveTimer) clearTimeout(saveTimer); doSave(false); }
+
+    function addObject() {
+      const id = 'a' + (objects.value.length + 1);
+      objects.value.push({
+        id, type: '2D框', category: '目标物体', color: '#60a5fa',
+        frame: frame.value, track: 0,
+        attrs: { action_type: '抓取', success: '成功', occlusion: '无', hand_dir: [], note: '' },
+        box: { x: 40, y: 40, w: 16, h: 18 }, box3d: null
+      });
+      selId.value = id;
+      markDirty();
+      ElMessage.success('已新建对象 ' + id);
+    }
+    function delObject() {
+      const id = selId.value;
+      objects.value = objects.value.filter(o => o.id !== id);
+      selId.value = objects.value.length ? objects.value[0].id : null;
+      markDirty();
+      ElMessage.success('已删除对象 ' + id);
+    }
+    function undo() {
+      ElMessage.info('原型示意：撤销到上一步（本地命令栈）');
+    }
+
+    /* --------------------------------------------------------- 时间轴 */
+    function seek(f) {
+      frame.value = Math.max(0, Math.min(totalFrames, f));
+    }
+    function onRulerClick(e) {
+      const el = e.currentTarget;
+      const rect = el.getBoundingClientRect();
+      const ratio = (e.clientX - rect.left) / rect.width;
+      seek(Math.round(ratio * totalFrames));
+    }
+    function togglePlay() { playing.value = !playing.value; }
+
+    let playTimer = null;
+    onMounted(() => {
+      playTimer = setInterval(() => {
+        if (!playing.value) return;
+        if (frame.value >= totalFrames) { playing.value = false; return; }
+        frame.value = Math.min(totalFrames, frame.value + Math.max(1, Math.round(speed.value)));
+      }, 1000 / 30);
+    });
+    onUnmounted(() => { if (playTimer) clearInterval(playTimer); if (saveTimer) clearTimeout(saveTimer); });
+
+    /* 2D 拖拽绘制（矩形工具） */
+    const drawRect = ref(null);
+    let dragStart = null;
+    function stageMouseDown(e) {
+      if (tool.value !== 'B' || readonly.value) return;
+      const stage = e.currentTarget;
+      const rect = stage.getBoundingClientRect();
+      dragStart = { x: (e.clientX - rect.left) / rect.width * 100, y: (e.clientY - rect.top) / rect.height * 100 };
+      drawRect.value = { x: dragStart.x, y: dragStart.y, w: 0, h: 0 };
+    }
+    function stageMouseMove(e) {
+      if (!dragStart) return;
+      const stage = e.currentTarget;
+      const rect = stage.getBoundingClientRect();
+      const cx = (e.clientX - rect.left) / rect.width * 100;
+      const cy = (e.clientY - rect.top) / rect.height * 100;
+      drawRect.value = {
+        x: Math.min(dragStart.x, cx), y: Math.min(dragStart.y, cy),
+        w: Math.abs(cx - dragStart.x), h: Math.abs(cy - dragStart.y)
+      };
+    }
+    function stageMouseUp() {
+      if (!dragStart) return;
+      const r = drawRect.value;
+      dragStart = null;
+      drawRect.value = null;
+      if (r && r.w > 2 && r.h > 2) {
+        const id = 'a' + (objects.value.length + 1);
+        objects.value.push({
+          id, type: '2D框', category: '目标物体', color: '#60a5fa',
+          frame: frame.value, track: 0,
+          attrs: { action_type: '抓取', success: '成功', occlusion: '无', hand_dir: [], note: '' },
+          box: { x: +r.x.toFixed(2), y: +r.y.toFixed(2), w: +r.w.toFixed(2), h: +r.h.toFixed(2) }, box3d: null
+        });
+        selId.value = id;
+        markDirty();
+        ElMessage.success('已绘制 2D 框 ' + id);
+      }
+    }
+
+    /* ------------------------------------------------------------ 提交 */
+    function openSubmit() {
+      if (readonly.value) { ElMessage.info('该任务已提交，处于只读状态'); return; }
+      submitVisible.value = true;
+    }
+    function doSubmit() {
+      submitting.value = true;
+      setTimeout(() => {
+        submitting.value = false;
+        submitVisible.value = false;
+        readonly.value = true;
+        ElMessage.success('已提交审核，任务状态 → 待审核');
+      }, 900);
+    }
+
+    /* ------------------------------------------------------------ 模块状态与逻辑 (PRD §2) */
+
+    /* 模块定义 */
+    const modules = [
+      { key: 'geometry', label: '几何标注', priority: 'P0' },
+      { key: 'success', label: '成功判定', priority: 'P0' },
+      { key: 'instruction', label: '语言指令', priority: 'P0' },
+      { key: 'segmentation', label: '点云分割', priority: 'P1' },
+      { key: 'pose', label: '6D 位姿', priority: 'P1' },
+      { key: 'skill', label: '技能分段', priority: 'P1' },
+      { key: 'relation', label: '空间关系', priority: 'P2' }
+    ];
+    const moduleKey = ref('geometry');
+    const activeModuleLabel = computed(() => modules.find(m => m.key === moduleKey.value)?.label || '');
+    function onModuleChange() { markDirty(); }
+
+    /* 当前 episode key */
+    const episodeKey = 'ep_0007';
+
+    /* Episode 判定数据 */
+    const epJudgment = reactive({
+      isLast: true,
+      isTerminal: true,
+      reward: 1,
+      verdict: '成功',
+      referenceScore: 5,
+      successLabeledBy: 'human',
+      reason: ''
+    });
+    const judgmentOptions = M.judgmentOptions;
+    const derivedTerminal = computed(() => epJudgment.verdict === 'success');
+    const derivedReward = computed(() => epJudgment.verdict === 'success' ? 1 : (epJudgment.verdict === 'fail_timeout' ? null : 0));
+
+    /* Language Instruction 双模式 */
+    const languageModes = M.languageModes;
+    const instructionWordTable = M.instructionWordTable;
+    const instrSession = reactive({
+      mode: 'A',
+      selectedText: 'pick up the red cube',
+      seats: [
+        { seat: 1, text: 'grasp the red mug', status: 'draft', llmSuggestion: 'grasp the red mug', adopted: null },
+        { seat: 2, text: 'pick up the red cup', status: 'draft', llmSuggestion: 'pick up the red cup', adopted: null },
+        { seat: 3, text: '', status: 'pending', llmSuggestion: 'pick up the red cup', adopted: null }
+      ]
+    });
+    const instrValidation = computed(() => {
+      const errors = [];
+      const t = instrSession.selectedText || '';
+      if (instrSession.mode === 'A') {
+        if (t && !/^[a-z]+/.test(t.trim())) errors.push('必须以动词开头');
+        if (t && /^(pick up|grasp|take)\s+(the\s+)?(object|item|thing)$/i.test(t)) errors.push('物体名需具体（如 "black cube"，非 "object"）');
+        // 单一表述、语言一致性在实际实现中需跨 episode 检查
+      }
+      return { errors };
+    });
+    function onInstrModeChange() { markDirty(); }
+    function requestWordTableExpand() { ElMessage.info('原型示意：已提交词表扩充申请，待管理员审批'); }
+
+    /* 点云语义分割 */
+    const pcSegMock = reactive(JSON.parse(JSON.stringify(M.pcSegmentationMock)));
+    const pcSemanticCategories = M.pcSemanticCategories;
+    const pcPointMode = ref('pos');
+    const pcTriView = ref('俯视');
+    function onTriViewChange() { ElMessage.info('原型示意：切换至 ' + pcTriView.value + ' 视图'); }
+    function getSegColor(cat) { const c = pcSemanticCategories.find(x => x.name === cat); return c ? c.color : '#888'; }
+    function submitSegmentation() {
+      ElMessage.success('分割结果已提交（IoU ' + pcSegMock.iouCurrent + '，准确率 ' + pcSegMock.accuracyCurrent + '）');
+    }
+
+    /* 6D 位姿 */
+    const graspPoseCandidates = M.graspPoseCandidates;
+    const posePrecision = reactive({ ...M.posePrecision });
+    const feasibilityAttrs = M.feasibilityAttrs;
+    const affordanceAreas = M.affordanceAreas;
+    const selPoseId = ref('g1');
+    const selPoseFeasibility = ref(['collision_free', 'reachable', 'gripper_fit']);
+    const selPoseAffordanceId = ref('af1');
+    function submitPose() {
+      ElMessage.success('位姿已提交：' + selPoseId.value + '，锚定可供性 ' + selPoseAffordanceId.value);
+    }
+    function markPosePrecisionDoubt() {
+      ElMessage.warning('已标记「精度存疑」，进入 L4 专家终审通道');
+    }
+
+    /* 技能分段 */
+    const skillHierarchy = M.skillHierarchy;
+    const skillStagesMock = reactive(JSON.parse(JSON.stringify(M.skillStagesMock)));
+    const contactEvents = M.contactEvents;
+    function submitSkillStages() {
+      ElMessage.success('技能分段已提交，' + skillStagesMock.length + ' 个阶段');
+    }
+
+    /* 空间关系与可供性 */
+    const spatialRelationsMock = reactive(JSON.parse(JSON.stringify(M.spatialRelationsMock)));
+    const objectAttributesMock = reactive(JSON.parse(JSON.stringify(M.objectAttributesMock)));
+    const allAttributesComplete = computed(() => objectAttributesMock.every(o => o.complete));
+    function addSpatialRelation() {
+      spatialRelationsMock.push({ id: 'r' + (spatialRelationsMock.length + 1), subject: '', predicate: '支撑', object: '', confidence: 0.5, locked: false });
+    }
+    function submitRelations() {
+      ElMessage.success('空间关系与可供性已提交');
+    }
+
+    return {
+      M, totalFrames, frame, tool, selId, playing, speed, saveState, savedAt,
+      submitVisible, submitting, readonly,
+      showPc, showGrid, showAxis, showProj, showTrail, ch,
+      objects, schemaFields, categories, geoTypes, tools,
+      currentToolLabel, current, visible2d, visible3d, projBoxes, objectGroups,
+      camIdx, lidarIdx, pcInterpolated, headPos, keyframes, spots,
+      pcDots, trailDots, saveStateClass, saveText,
+      stat3d, stat2d, statPoly, statTrack, statKp, warnText,
+      l1Details, l1AllPass,
+      select, onCategoryChange, markDirty, manualSave, addObject, delObject, undo,
+      seek, onRulerClick, togglePlay,
+      drawRect, stageMouseDown, stageMouseMove, stageMouseUp,
+      openSubmit, doSubmit,
+      /* 模块相关 */
+      modules, moduleKey, activeModuleLabel, onModuleChange,
+      episodeKey,
+      epJudgment, judgmentOptions, derivedTerminal, derivedReward,
+      languageModes, instructionWordTable, instrSession, instrValidation, onInstrModeChange, requestWordTableExpand,
+      pcSegMock, pcSemanticCategories, pcPointMode, pcTriView, onTriViewChange, getSegColor, submitSegmentation,
+      graspPoseCandidates, posePrecision, feasibilityAttrs, affordanceAreas, selPoseId, selPoseFeasibility, selPoseAffordanceId, submitPose, markPosePrecisionDoubt,
+      skillHierarchy, skillStagesMock, contactEvents, submitSkillStages,
+      spatialRelationsMock, objectAttributesMock, allAttributesComplete, addSpatialRelation, submitRelations
+    };
+  }
+});
+
+app.use(ElementPlus, { locale: ElementPlusLocaleZhCn });
+app.mount('#app');
+</script>
+</body>
+</html>

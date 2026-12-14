@@ -1,0 +1,958 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>数据集导入 · Kab 原型</title>
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/element-plus@2.7.6/dist/index.css" />
+<link rel="stylesheet" href="./assets/app.css" />
+<!-- 认证工具 -->
+<script src="./assets/auth.js"></script>
+
+<style>
+  /* 页面容器 */
+  .imp { padding: 18px 22px 96px; max-width: 1440px; margin: 0 auto; }
+
+  /* 顶部标题条 */
+  .imp__head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+  .imp__title { font-size: 19px; font-weight: 650; color: #1e2434; letter-spacing: -0.3px; }
+  .imp__sub { font-size: 12.5px; color: #98a0b3; }
+
+  /* 步骤条容器 */
+  .imp__steps { background: #fff; border: 1px solid var(--kab-border); border-radius: var(--kab-radius);
+    box-shadow: var(--kab-shadow); padding: 14px 18px; margin-bottom: 16px; }
+
+  /* 表单栅格 */
+  .imp-form { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0 22px; }
+  .imp-form__full { grid-column: 1 / -1; }
+
+  /* 来源选择卡片 */
+  .imp-src { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .imp-src__opt {
+    border: 1.5px solid var(--kab-border); border-radius: var(--kab-radius); padding: 14px 16px;
+    cursor: pointer; transition: all .18s; background: #fff; position: relative;
+  }
+  .imp-src__opt:hover { border-color: var(--kab-primary); }
+  .imp-src__opt.is-on { border-color: var(--kab-primary); background: #f6f9ff; box-shadow: 0 0 0 3px rgba(47,107,255,.10); }
+  .imp-src__opt.is-off { opacity: .55; }
+  .imp-src__radio {
+    width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--kab-border-strong);
+    display: inline-grid; place-items: center; margin-right: 8px; vertical-align: -2px;
+  }
+  .imp-src__opt.is-on .imp-src__radio { border-color: var(--kab-primary); }
+  .imp-src__opt.is-on .imp-src__radio::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--kab-primary); }
+  .imp-src__title { font-size: 13.5px; font-weight: 600; color: #2a3145; }
+  .imp-src__desc { font-size: 12px; color: #98a0b3; margin: 7px 0 10px; line-height: 1.6; }
+
+  /* 已选文件 */
+  .imp-files { margin-top: 14px; }
+  .imp-files__head { display: flex; align-items: center; font-size: 12.5px; color: #6b7488; margin-bottom: 8px; font-weight: 500; }
+
+  /* 结构说明 */
+  .imp-tree {
+    background: #f7f9fc; border: 1px solid var(--kab-border); border-radius: var(--kab-radius-sm);
+    padding: 12px 14px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px; line-height: 1.85; color: #3b4358; white-space: pre; overflow-x: auto;
+  }
+
+  /* 上传进度条补充 */
+  .imp-upload__tip { margin-top: 10px; }
+
+  /* 摘要统计 */
+  .imp-sum { display: grid; grid-template-columns: repeat(6, 1fr); }
+
+  /* 明细表 */
+  .imp-tbl__id { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; }
+  .imp-tbl__foot { display: flex; align-items: center; gap: 12px; font-size: 12.5px; color: #6b7488; padding: 10px 16px; border-top: 1px solid var(--kab-border); }
+
+  /* 切分预览表 */
+  .imp-split { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .imp-split th, .imp-split td { padding: 10px 14px; text-align: center; border-bottom: 1px solid var(--kab-border); }
+  .imp-split th:first-child, .imp-split td:first-child { text-align: left; color: #6b7488; font-weight: 500; }
+  .imp-split thead th { background: #fafbfd; color: #5b6478; font-weight: 600; }
+  .imp-split tbody tr:last-child td { border-bottom: none; }
+  .imp-split__big { font-size: 17px; font-weight: 650; color: #1e2434; }
+
+  /* 预览抽屉 */
+  .imp-drawer__grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .imp-ch {
+    display: flex; align-items: center; gap: 10px; padding: 8px 10px;
+    border: 1px solid var(--kab-border); border-radius: var(--kab-radius-sm); background: #fff;
+  }
+  .imp-ch + .imp-ch { margin-top: 7px; }
+  .imp-ch__icon { width: 28px; height: 28px; flex: 0 0 28px; border-radius: 7px; display: grid; place-items: center;
+    font-size: 14px; background: var(--kab-primary-soft); color: var(--kab-primary); }
+  .imp-ch__name { font-size: 13px; color: #2a3145; font-weight: 500; }
+  .imp-ch__meta { font-size: 11.5px; color: #98a0b3; margin-top: 2px; }
+  .imp-ch__right { margin-left: auto; font-size: 11.5px; color: #6b7488; }
+
+  .imp-drawer__sec { font-size: 12.5px; font-weight: 600; color: #1e2434; margin-bottom: 9px; display: flex; align-items: center; gap: 6px; }
+  .imp-drawer__sec::before { content: ""; width: 3px; height: 12px; border-radius: 2px; background: var(--kab-primary); }
+
+  /* Step3 摘要 */
+  .imp-submit__row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px dashed var(--kab-border); font-size: 13px; }
+  .imp-submit__row:last-child { border-bottom: none; }
+  .imp-submit__k { flex: 0 0 108px; color: #8b93a7; }
+  .imp-submit__v { color: #2a3145; font-weight: 500; }
+
+  .imp-ops { counter-reset: op; }
+  .imp-op { display: flex; gap: 11px; padding: 9px 0; }
+  .imp-op__n {
+    counter-increment: op; flex: 0 0 22px; height: 22px; border-radius: 50%;
+    background: var(--kab-primary-soft); color: var(--kab-primary); font-size: 11.5px; font-weight: 600;
+    display: grid; place-items: center; margin-top: 1px;
+  }
+  .imp-op__n::before { content: counter(op); }
+  .imp-op__t { font-size: 13px; color: #3b4358; }
+  .imp-op__d { font-size: 12px; color: #98a0b3; margin-top: 2px; line-height: 1.55; }
+
+  /* 页面滚动（iframe 内独立滚动） */
+  html, body { height: auto; min-height: 100%; overflow-y: auto; }
+
+  /* 底部操作条 */
+  .imp-foot {
+    position: fixed; left: 0; right: 0; bottom: 0; height: 60px; z-index: 30;
+    background: rgba(255,255,255,.94); backdrop-filter: blur(8px);
+    border-top: 1px solid var(--kab-border);
+    display: flex; align-items: center; gap: 12px; padding: 0 24px;
+  }
+  .imp-foot__hint { font-size: 12.5px; color: #8b93a7; }
+  .imp-foot__right { margin-left: auto; display: flex; gap: 10px; }
+</style>
+</head>
+<body>
+
+<div id="app" class="imp">
+
+  <!-- 标题 -->
+  <div class="imp__head">
+    <div>
+      <div class="imp__title">新建数据集 · 导入向导</div>
+      <div class="imp__sub">数据集 → 选择来源 → 解析预览 → 提交解析（异步，20~60 分钟）</div>
+    </div>
+    <div class="kab-spacer"></div>
+    <el-button @click="goBack">← 返回数据集列表</el-button>
+  </div>
+
+  <!-- 步骤条 -->
+  <div class="imp__steps">
+    <div class="kab-steps">
+      <div class="kab-step" :class="stepClass(1)">
+        <div class="kab-step__num">{{ step > 1 ? '✓' : 1 }}</div>
+        <div>
+          <div class="kab-step__label">选择来源</div>
+          <div class="kab-step__desc">数据集信息 · 数据包</div>
+        </div>
+      </div>
+      <div class="kab-step" :class="stepClass(2)">
+        <div class="kab-step__num">{{ step > 2 ? '✓' : 2 }}</div>
+        <div>
+          <div class="kab-step__label">解析预览</div>
+          <div class="kab-step__desc">manifest · 校验 · 切分</div>
+        </div>
+      </div>
+      <div class="kab-step" :class="stepClass(3)">
+        <div class="kab-step__num">3</div>
+        <div>
+          <div class="kab-step__label">确认提交</div>
+          <div class="kab-step__desc">异步解析任务</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== STEP 1 ==================== -->
+  <div v-show="step === 1">
+    <div class="kab-card">
+      <div class="kab-card__head">
+        <div class="kab-card__title">数据集信息</div>
+        <div class="kab-card__sub">创建后不可修改，需新建数据集</div>
+      </div>
+      <div class="kab-card__body">
+        <div class="imp-form">
+          <div class="kab-field">
+            <div class="kab-field__label">数据集名称 <span class="kab-field__req">*</span></div>
+            <el-input v-model="form.name" placeholder="建议命名：采集场景_月份，如 机器人抓取-2026Q1" />
+          </div>
+          <div class="kab-field">
+            <div class="kab-field__label">所属项目 <span class="kab-field__req">*</span></div>
+            <el-select v-model="form.projectId" style="width:100%">
+              <el-option v-for="p in projects" :key="p.id" :label="p.name" :value="p.id" />
+            </el-select>
+          </div>
+          <div class="kab-field">
+            <div class="kab-field__label">标注模板版本 <span class="kab-field__req">*</span></div>
+            <el-select v-model="form.templateId" style="width:100%">
+              <el-option v-for="t in templates" :key="t.id" :label="`${t.name} ${t.current}`" :value="t.id" />
+            </el-select>
+            <div class="kab-field__hint">模板发布后不可变；导入完成后 Episode 绑定该版本快照</div>
+          </div>
+          <div class="kab-field">
+            <div class="kab-field__label">切分策略 <span class="kab-field__req">*</span></div>
+            <el-select v-model="form.splitStrategy" style="width:100%">
+              <el-option label="按 scene_id 分组防泄漏（推荐）" value="scene" />
+              <el-option label="按 Episode 随机切分" value="random" />
+              <el-option label="不切分（全部归 train）" value="none" />
+            </el-select>
+            <div class="kab-field__hint">同一 scene_id 的 Episode 强制落在同一集合，防止场景泄漏</div>
+          </div>
+          <div class="kab-field imp-form__full">
+            <div class="kab-field__label">描述</div>
+            <el-input v-model="form.desc" type="textarea" :rows="2" placeholder="采集环境、机器人型号、任务类型等（可选）" />
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 来源选择 -->
+    <div class="kab-card">
+      <div class="kab-card__head">
+        <div class="kab-card__title">数据包来源</div>
+        <div class="kab-card__sub">大文件统一走对象存储，后端不中转</div>
+      </div>
+      <div class="kab-card__body">
+        <div class="imp-src">
+          <!-- 本地上传 -->
+          <div class="imp-src__opt" :class="{ 'is-on': source === 'local', 'is-off': source !== 'local' }" @click="source = 'local'">
+            <div class="imp-src__title"><span class="imp-src__radio"></span>本地上传</div>
+            <div class="imp-src__desc">支持单个 manifest 打包（.zip）或逐个 Episode 目录上传</div>
+            <div class="kab-drop" :class="{ 'is-over': dragOver }"
+                 @click="pickFile" @dragover.prevent="dragOver = true" @dragleave.prevent="dragOver = false"
+                 @drop.prevent="onDrop">
+              <div class="kab-drop__icon">⬆</div>
+              <div class="kab-drop__title">拖拽 <b>.zip</b> 到此处，或 <b>点击选择文件</b></div>
+              <div class="kab-drop__hint">单包 ≤ 2GB · 分片 8MB / 并发 4 · 支持断点续传</div>
+            </div>
+          </div>
+
+          <!-- 对象存储导入 -->
+          <div class="imp-src__opt" :class="{ 'is-on': source === 'oss', 'is-off': source !== 'oss' }" @click="source = 'oss'">
+            <div class="imp-src__title"><span class="imp-src__radio"></span>从对象存储导入（已有路径）</div>
+            <div class="imp-src__desc">RustFS 中已存在同名 manifest 时仅登记路径，不重复上传数据</div>
+            <div class="kab-field">
+              <div class="kab-field__label">路径 <span class="kab-field__req">*</span></div>
+              <el-input v-model="form.ossPath" placeholder="如 kab-datasets/robot-q1/" :disabled="source !== 'oss'">
+                <template #prepend>s3://</template>
+              </el-input>
+            </div>
+            <div class="kab-flex">
+              <el-button size="small" :disabled="source !== 'oss'" @click="ElMessage.info('原型示意：打开 RustFS 路径选择器')">选择路径</el-button>
+              <el-button size="small" type="primary" plain :disabled="source !== 'oss' || !form.ossPath" @click="checkOssPath">校验路径</el-button>
+              <span v-if="ossChecked" class="kab-pill kab-pill--ok">✓ 已找到 manifest.json</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 已选文件 -->
+        <div class="imp-files" v-if="source === 'local'">
+          <div class="imp-files__head">
+            <span>已选文件</span>
+            <span class="kab-muted" style="font-weight:400">（{{ files.length }} 个）</span>
+          </div>
+          <div v-if="!files.length" class="kab-note kab-note--info">
+            <span class="kab-note__icon">ⓘ</span>
+            <span>尚未选择文件。可拖拽一个 .zip 打包，或逐个选择 Episode 目录内的文件。</span>
+          </div>
+          <div v-for="f in files" :key="f.name" class="kab-file">
+            <div class="kab-file__icon">📦</div>
+            <div class="kab-file__main">
+              <div class="kab-file__name">
+                {{ f.name }}
+                <span v-if="f.status === 'uploading'" class="kab-pill kab-pill--p1">上传中</span>
+                <span v-else-if="f.status === 'done'" class="kab-pill kab-pill--ok">✓ 已上传</span>
+                <span v-else-if="f.status === 'error'" class="kab-pill kab-pill--err">上传失败</span>
+              </div>
+              <div class="kab-file__meta">
+                <span>{{ M.utils.fmtBytes(f.size) }}</span>
+                <span v-if="f.status === 'uploading'">已用 {{ f.elapsed }} · 预计剩余 {{ f.eta }}</span>
+                <span v-if="f.status === 'uploading'">分片 {{ f.chunkDone }}/{{ f.chunks }}</span>
+                <span v-if="f.status === 'uploading'">{{ f.speed }} MB/s</span>
+                <span v-if="f.status === 'done'">ETag 校验通过 · size 一致</span>
+              </div>
+              <div class="kab-file__bar" :class="{ 'is-done': f.status === 'done', 'is-error': f.status === 'error' }">
+                <i :style="{ width: f.pct + '%' }"></i>
+              </div>
+            </div>
+            <div class="kab-file__right">
+              <div class="kab-file__pct">{{ f.pct }}%</div>
+              <div class="kab-file__speed">{{ M.utils.fmtBytes(f.size * f.pct / 100) }} / {{ M.utils.fmtBytes(f.size) }}</div>
+            </div>
+            <el-button v-if="f.status === 'uploading'" link type="warning" @click="pauseFile(f)">暂停</el-button>
+            <el-button v-else link type="danger" @click="removeFile(f)">移除</el-button>
+          </div>
+        </div>
+
+        <!-- 压缩包结构说明 -->
+        <div class="kab-divider"></div>
+        <el-collapse v-model="openPanels">
+          <el-collapse-item name="struct" title="压缩包结构约定（只读提示）">
+            <div class="imp-tree">robot-q1/
+├── manifest.json          ← 必需：清单
+└── episodes/
+    ├── ep_0001/
+    │   ├── cameras/front.mp4, side.mp4
+    │   ├── imu/imu.csv
+    │   ├── lidar/points.pcd
+    │   └── calibration.json   ← 每 Episode 可覆盖
+    └── ep_0002/  ...</div>
+          </el-collapse-item>
+        </el-collapse>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== STEP 2 ==================== -->
+  <div v-show="step === 2">
+    <!-- 上传进度 -->
+    <div class="kab-card" v-if="source === 'local' && files.length">
+      <div class="kab-card__head">
+        <div class="kab-card__title">上传中</div>
+        <div class="kab-card__sub">直传对象存储，不经过后端服务器</div>
+        <div class="kab-card__extra">
+          <el-button size="small" @click="pauseAll">全部暂停</el-button>
+          <el-button size="small" @click="resumeAll">全部继续</el-button>
+        </div>
+      </div>
+      <div class="kab-card__body">
+        <div v-for="f in files" :key="f.name" class="kab-file" style="margin-bottom:8px">
+          <div class="kab-file__icon">📦</div>
+          <div class="kab-file__main">
+            <div class="kab-file__name">{{ f.name }}</div>
+            <div class="kab-file__meta">
+              <span v-if="f.status === 'uploading'">已用 {{ f.elapsed }} · 预计剩余 {{ f.eta }}</span>
+              <span v-if="f.status === 'uploading'">分片 {{ f.chunkDone }}/{{ f.chunks }}</span>
+              <span v-if="f.status === 'paused'">已暂停 · 可从 {{ f.pct }}% 继续</span>
+              <span v-if="f.status === 'done'">ETag 校验通过 · size 一致</span>
+              <span v-if="f.status === 'uploading'">{{ f.speed }} MB/s</span>
+            </div>
+            <div class="kab-file__bar" :class="{ 'is-done': f.status === 'done' }"><i :style="{ width: f.pct + '%' }"></i></div>
+          </div>
+          <div class="kab-file__right"><div class="kab-file__pct">{{ f.pct }}%</div></div>
+          <el-button v-if="f.status === 'uploading'" link type="warning" @click="pauseFile(f)">暂停</el-button>
+          <el-button v-else-if="f.status === 'paused'" link type="primary" @click="resumeFile(f)">继续</el-button>
+        </div>
+        <div class="kab-note kab-note--info imp-upload__tip">
+          <span class="kab-note__icon">ⓘ</span>
+          <span>文件通过预签名 URL 直接 PUT 到 RustFS，服务端不落地，节省带宽与磁盘。进度由前端 XHR <code>upload.onprogress</code> 自报，不轮询后端。</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 解析摘要 -->
+    <div class="kab-card">
+      <div class="kab-card__head">
+        <div class="kab-card__title">解析预览</div>
+        <div class="kab-card__sub">manifest.json v1.2 · 1.8 GB · 解析耗时 3.4s</div>
+        <div class="kab-card__extra">
+          <el-button size="small" @click="rerunParse">重新解析</el-button>
+        </div>
+      </div>
+
+      <!-- 总体摘要 -->
+      <div class="imp-sum kab-stats">
+        <div class="kab-stat"><div class="kab-stat__label">Episode</div><div class="kab-stat__value">{{ summary.episodes }}</div></div>
+        <div class="kab-stat"><div class="kab-stat__label">通道数</div><div class="kab-stat__value">{{ summary.channels }}</div></div>
+        <div class="kab-stat"><div class="kab-stat__label">总帧数</div><div class="kab-stat__value">{{ summary.frames.toLocaleString() }}</div></div>
+        <div class="kab-stat"><div class="kab-stat__label">时长</div><div class="kab-stat__value">{{ summary.duration }}</div></div>
+        <div class="kab-stat"><div class="kab-stat__label">点云帧</div><div class="kab-stat__value">{{ summary.pcFrames.toLocaleString() }}</div></div>
+        <div class="kab-stat"><div class="kab-stat__label">场景数</div><div class="kab-stat__value">{{ summary.scenes }}</div></div>
+      </div>
+
+      <div class="kab-card__body">
+        <!-- 校验结论 -->
+        <div class="kab-flex" style="margin-bottom:10px">
+          <span class="kab-card__title" style="font-size:13px">校验结论</span>
+          <span class="kab-pill kab-pill--warn">⚠ {{ warnings.length }} 个警告</span>
+          <span class="kab-pill kab-pill--ok">0 个错误</span>
+          <div class="kab-spacer"></div>
+          <el-button link type="primary" @click="showAllChecks = !showAllChecks">
+            {{ showAllChecks ? '收起全部校验项 ▴' : '查看全部校验项 ▾' }}
+          </el-button>
+        </div>
+
+        <div v-for="w in warnings" :key="w.ep" class="kab-note kab-note--warn" style="margin-bottom:8px">
+          <span class="kab-note__icon">⚠</span>
+          <span style="flex:1"><b>{{ w.ep }}</b> {{ w.text }}</span>
+          <el-button size="small" @click="fixWarning(w)">就地修复</el-button>
+        </div>
+        <div v-if="showAllChecks" class="kab-note kab-note--info" style="margin-bottom:8px">
+          <span class="kab-note__icon">✓</span>
+          <span>已通过：manifest 版本校验、目录结构校验、Episode ID 唯一性、通道文件存在性、帧率声明一致性、标定矩阵维度（除上述 2 项外全部通过）。</span>
+        </div>
+
+        <div class="kab-divider"></div>
+
+        <!-- Episode 明细 -->
+        <div class="kab-flex" style="margin-bottom:10px">
+          <span class="kab-card__title" style="font-size:13px">Episode 明细</span>
+          <div class="kab-spacer"></div>
+          <el-input v-model="filterText" size="small" placeholder="搜索 Episode / 场景" style="width:220px" clearable>
+            <template #prefix><span style="color:#c3c9d6">🔍</span></template>
+          </el-input>
+          <el-select v-model="filterCheck" size="small" style="width:130px">
+            <el-option label="全部校验状态" value="" />
+            <el-option label="仅看警告" value="warn" />
+            <el-option label="仅看正常" value="ok" />
+          </el-select>
+        </div>
+
+        <el-table :data="filteredEpisodes" height="330" size="small" border stripe
+                  ref="epTable" @selection-change="onSelectChange">
+          <el-table-column type="selection" width="46" />
+          <el-table-column label="Episode" width="120">
+            <template #default="{ row }"><span class="imp-tbl__id">{{ row.id }}</span></template>
+          </el-table-column>
+          <el-table-column label="场景" width="90" prop="scene" />
+          <el-table-column label="帧数" width="80" prop="frames" align="right" />
+          <el-table-column label="时长" width="90">
+            <template #default="{ row }">{{ row.duration.toFixed(1) }}s</template>
+          </el-table-column>
+          <el-table-column label="通道" width="110">
+            <template #default="{ row }">
+              <span :class="row.channels === row.totalChannels ? 'kab-pill kab-pill--ok' : 'kab-pill kab-pill--warn'">
+                {{ row.channels }}/{{ row.totalChannels }} {{ row.channels === row.totalChannels ? '✓' : '⚠' }}
+              </span>
+            </template>
+          </el-table-column>
+          <el-table-column label="标定" width="100">
+            <template #default="{ row }">
+              <span :class="row.calibOk ? 'kab-pill kab-pill--ok' : 'kab-pill kab-pill--warn'">
+                {{ row.calibOk ? '✓ 完整' : '⚠ 缺失' }}
+              </span>
+            </template>
+          </el-table-column>
+          <el-table-column label="校验" width="80">
+            <template #default="{ row }">
+              <span :class="row.check === 'ok' ? 'kab-pill kab-pill--ok' : 'kab-pill kab-pill--warn'">
+                {{ row.check === 'ok' ? '✓ 通过' : '⚠ 警告' }}
+              </span>
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="90" align="center">
+            <template #default="{ row }">
+              <el-button link type="primary" size="small" @click="openPreview(row)">预览</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+
+        <div class="imp-tbl__foot">
+          <span>已选 <b>{{ selectedRows.length }}</b> / {{ episodes.length }} 个 Episode</span>
+          <span class="kab-muted" v-if="selectedRows.length !== episodes.length">已排除 {{ episodes.length - selectedRows.length }} 个</span>
+          <div class="kab-spacer"></div>
+          <el-button size="small" @click="selectAll">全选</el-button>
+          <el-button size="small" @click="selectNone">清空</el-button>
+        </div>
+
+        <div class="kab-divider"></div>
+
+        <!-- 切分预览 -->
+        <div class="kab-card__title" style="font-size:13px;margin-bottom:10px">切分预览（按 scene_id 分组防泄漏）</div>
+        <table class="imp-split">
+          <thead>
+            <tr><th></th><th>train</th><th>val</th><th>test</th><th>未分配</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Episode</td>
+              <td><span class="imp-split__big">{{ split.train.ep }}</span></td>
+              <td><span class="imp-split__big">{{ split.val.ep }}</span></td>
+              <td><span class="imp-split__big">{{ split.test.ep }}</span></td>
+              <td><span class="imp-split__big">{{ split.none.ep }}</span></td>
+            </tr>
+            <tr>
+              <td>场景组数</td>
+              <td>{{ split.train.scene }}</td>
+              <td>{{ split.val.scene }}</td>
+              <td>{{ split.test.scene }}</td>
+              <td>{{ split.none.scene }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="kab-note kab-note--info" style="margin-top:12px">
+          <span class="kab-note__icon">ⓘ</span>
+          <span>同一 scene_id 的 Episode 强制落在同一集合，防止场景泄漏。</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== STEP 3 ==================== -->
+  <div v-show="step === 3">
+    <div class="kab-card">
+      <div class="kab-card__head">
+        <div class="kab-card__title">确认提交解析</div>
+        <div class="kab-card__sub">确认后将创建异步解析任务</div>
+      </div>
+      <div class="kab-card__body">
+        <div class="kab-grid-2">
+          <div>
+            <div class="kab-card__title" style="font-size:13px;margin-bottom:8px">数据摘要</div>
+            <div class="imp-submit__row"><span class="imp-submit__k">数据集</span><span class="imp-submit__v">{{ form.name }}</span></div>
+            <div class="imp-submit__row"><span class="imp-submit__k">项目</span><span class="imp-submit__v">{{ projectName }}</span></div>
+            <div class="imp-submit__row"><span class="imp-submit__k">模板版本</span><span class="imp-submit__v">{{ templateName }}</span></div>
+            <div class="imp-submit__row"><span class="imp-submit__k">Episode</span><span class="imp-submit__v">{{ selectedRows.length }} 个<span class="kab-muted" v-if="selectedRows.length !== episodes.length">（已排除 {{ episodes.length - selectedRows.length }} 个）</span></span></div>
+            <div class="imp-submit__row"><span class="imp-submit__k">通道</span><span class="imp-submit__v">相机 / IMU / 雷达 / 点云</span></div>
+            <div class="imp-submit__row"><span class="imp-submit__k">切分</span><span class="imp-submit__v">train {{ split.train.ep }} / val {{ split.val.ep }} / test {{ split.test.ep }}</span></div>
+            <div class="imp-submit__row"><span class="imp-submit__k">来源</span><span class="imp-submit__v">{{ source === 'local' ? '本地上传（已直传对象存储）' : '对象存储路径 ' + form.ossPath }}</span></div>
+          </div>
+          <div>
+            <div class="kab-card__title" style="font-size:13px;margin-bottom:8px">提交后将执行（异步，可能耗时 20~60 分钟）</div>
+            <div class="imp-ops">
+              <div class="imp-op"><div class="imp-op__n"></div><div><div class="imp-op__t">解压与文件完整性校验</div><div class="imp-op__d">比对 ETag 与文件大小，不一致则拒绝进入解析</div></div></div>
+              <div class="imp-op"><div class="imp-op__n"></div><div><div class="imp-op__t">标定解析与版本登记</div><div class="imp-op__d">Episode 级标定覆盖数据集默认标定</div></div></div>
+              <div class="imp-op"><div class="imp-op__n"></div><div><div class="imp-op__t">跨通道时间轴离线对齐</div><div class="imp-op__d">生成 frameIndex ↔ 时间戳 ↔ 各通道索引 映射表</div></div></div>
+              <div class="imp-op"><div class="imp-op__n"></div><div><div class="imp-op__t">点云转 COPC + 生成 LOD 金字塔</div><div class="imp-op__d">按帧切分，Web Worker 解码友好</div></div></div>
+              <div class="imp-op"><div class="imp-op__n"></div><div><div class="imp-op__t">写入 Episode / Channel 元数据</div><div class="imp-op__d">含审计字段与数据版本号</div></div></div>
+              <div class="imp-op"><div class="imp-op__n"></div><div><div class="imp-op__t">生成切分归属</div><div class="imp-op__d">按 scene_id 分组落地 train / val / test</div></div></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="kab-divider"></div>
+        <div class="kab-note kab-note--warn">
+          <span class="kab-note__icon">⚠</span>
+          <span>解析失败不会影响已成功的 Episode，可单独重试失败项。</span>
+        </div>
+        <div class="kab-note kab-note--info" style="margin-top:8px">
+          <span class="kab-note__icon">ⓘ</span>
+          <span>解析期间数据集处于「导入中」，不可创建任务。</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 底部操作条 ==================== -->
+  <div class="imp-foot">
+    <span class="imp-foot__hint" v-if="step === 1">来源：{{ source === 'local' ? '本地上传' : '对象存储导入' }} · 文件 {{ files.length }} 个</span>
+    <span class="imp-foot__hint" v-else-if="step === 2">已选 {{ selectedRows.length }} / {{ episodes.length }} 个 Episode</span>
+    <span class="imp-foot__hint" v-else>数据集「{{ form.name }}」即将进入异步解析</span>
+
+    <div class="imp-foot__right">
+      <el-button v-if="step > 1" @click="step = step - 1">上一步</el-button>
+      <el-button v-if="step === 1" type="primary" @click="toStep2" :disabled="!canNext1">
+        {{ uploading ? '等待上传完成…' : '下一步：解析预览 →' }}
+      </el-button>
+      <el-button v-if="step === 2" type="primary" @click="toStep3" :disabled="!selectedRows.length">
+        下一步：确认提交 →
+      </el-button>
+      <el-button v-if="step === 3" type="primary" @click="submit" :loading="submitting">
+        确认提交解析
+      </el-button>
+    </div>
+  </div>
+
+  <!-- ==================== Episode 预览抽屉 ==================== -->
+  <el-drawer v-model="drawerVisible" size="720px" :title="drawerTitle" direction="rtl">
+    <div v-if="current" class="imp-drawer__grid">
+      <div>
+        <div class="imp-drawer__sec">通道（{{ current.channelsDetail.length }}）</div>
+        <div v-for="ch in current.channelsDetail" :key="ch.name" class="imp-ch">
+          <div class="imp-ch__icon">{{ chIcon(ch.type) }}</div>
+          <div>
+            <div class="imp-ch__name">{{ ch.name }}</div>
+            <div class="imp-ch__meta">{{ ch.type }} · {{ ch.frames }} 帧 · {{ ch.fps }}</div>
+          </div>
+          <div class="imp-ch__right">
+            <span :class="ch.ok ? 'kab-pill kab-pill--ok' : 'kab-pill kab-pill--err'">{{ ch.ok ? '✓ 完整' : '✗ 缺失' }}</span>
+            <div style="margin-top:4px;color:#98a0b3">{{ M.utils.fmtBytes(ch.size) }}</div>
+          </div>
+        </div>
+
+        <div class="imp-drawer__sec" style="margin-top:20px">视频缩略图条</div>
+        <div class="kab-thumbs">
+          <div v-for="i in 14" :key="i" class="kab-thumb" :class="{ 'is-active': i === activeThumb }" @click="activeThumb = i">
+            <span class="kab-thumb__idx">{{ i * 8 }}</span>
+          </div>
+        </div>
+        <div class="kab-muted" style="font-size:11.5px">点击缩略图跳转该帧（第 {{ activeThumb * 8 }} 帧 / {{ current.frames }}）</div>
+
+        <div class="imp-drawer__sec" style="margin-top:20px">时间轴对齐预览</div>
+        <div class="kab-align">
+          <div class="kab-align__row">
+            <div class="kab-align__label">相机 30fps</div>
+            <div class="kab-align__track"><div class="kab-align__seg" style="left:0;width:100%"></div></div>
+          </div>
+          <div class="kab-align__row">
+            <div class="kab-align__label">点云 10fps</div>
+            <div class="kab-align__track">
+              <div class="kab-align__seg" style="left:0;width:100%"></div>
+              <div class="kab-align__mark" data-label="0.00s" style="left:12%"></div>
+            </div>
+          </div>
+          <div class="kab-align__row">
+            <div class="kab-align__label">IMU 4800Hz</div>
+            <div class="kab-align__track">
+              <div class="kab-align__seg" style="left:0;width:100%"></div>
+              <div class="kab-align__mark" data-label="0.12s" style="left:34%"></div>
+            </div>
+          </div>
+          <div class="kab-align__row">
+            <div class="kab-align__label"></div>
+            <div style="font-size:12px;color:#6b7488">该帧点云由 cam 帧 <b>4</b> 插值得到（时间偏移 {{ current.calibration.timeOffset }}）</div>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="imp-drawer__sec">标定</div>
+        <div style="margin-bottom:10px">
+          <div class="kab-kv"><span class="kab-kv__k">外参矩阵</span><span class="kab-kv__v">4×4</span></div>
+          <div class="kab-kv"><span class="kab-kv__k">时间偏移</span><span class="kab-kv__v">{{ current.calibration.timeOffset }}</span></div>
+          <div class="kab-kv"><span class="kab-kv__k">坐标系</span><span class="kab-kv__v">{{ current.calibration.frame }}</span></div>
+        </div>
+        <div class="kab-matrix">{{ current.calibration.matrix }}</div>
+
+        <div v-if="current.calibration.missing" class="kab-note kab-note--warn" style="margin-top:12px">
+          <span class="kab-note__icon">⚠</span>
+          <div style="flex:1">
+            <div>lidar→root 标定缺失</div>
+            <div style="margin-top:6px">
+              <el-button size="small" @click="ElMessage.info('原型示意：打开标定矩阵录入弹窗')">手动指定</el-button>
+              <el-button size="small" type="primary" plain @click="useDefaultCalib">沿用数据集默认</el-button>
+            </div>
+          </div>
+        </div>
+        <div v-else class="kab-note kab-note--success" style="margin-top:12px">
+          <span class="kab-note__icon">✓</span><span>标定完整，无需处理</span>
+        </div>
+
+        <div class="imp-drawer__sec" style="margin-top:20px">Episode 基础信息</div>
+        <div class="kab-kv"><span class="kab-kv__k">Episode ID</span><span class="kab-kv__v">{{ current.id }}</span></div>
+        <div class="kab-kv"><span class="kab-kv__k">场景组</span><span class="kab-kv__v">{{ current.scene }}</span></div>
+        <div class="kab-kv"><span class="kab-kv__k">总帧数</span><span class="kab-kv__v">{{ current.frames }}</span></div>
+        <div class="kab-kv"><span class="kab-kv__k">时长</span><span class="kab-kv__v">{{ current.duration.toFixed(1) }} s</span></div>
+        <div class="kab-kv"><span class="kab-kv__k">相机帧率</span><span class="kab-kv__v">{{ current.fps }} fps</span></div>
+        <div class="kab-kv"><span class="kab-kv__k">点云帧率</span><span class="kab-kv__v">{{ current.lidarFps }} fps</span></div>
+      </div>
+    </div>
+    <template #footer>
+      <div class="kab-flex">
+        <el-button size="small" @click="ElMessage.info('原型示意：触发原始文件下载')">下载原始文件</el-button>
+        <div class="kab-spacer"></div>
+        <el-button @click="drawerVisible = false">关闭</el-button>
+      </div>
+    </template>
+  </el-drawer>
+</div>
+
+<!-- CDN -->
+<script src="https://cdn.jsdelivr.net/npm/vue@3.4.21/dist/vue.global.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/element-plus@2.7.6/dist/index.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/element-plus@2.7.6/dist/locale/zh-cn.min.js"></script>
+<script src="./assets/mock.js"></script>
+
+<script>
+const { createApp, ref, reactive, computed, onMounted, onUnmounted } = Vue;
+
+const app = createApp({
+  setup() {
+    const Auth = window.KAB_AUTH;
+    if (!Auth.guardOrRedirect()) return {};
+    const M = window.KAB_MOCK;
+
+    /* ------------------------------------------------------------ 状态 */
+    const step = ref(1);
+    const source = ref('local');
+    const dragOver = ref(false);
+    const openPanels = ref(['struct']);
+    const ossChecked = ref(false);
+    const uploading = ref(false);
+    const submitting = ref(false);
+    const filterText = ref('');
+    const filterCheck = ref('');
+    const showAllChecks = ref(false);
+    const drawerVisible = ref(false);
+    const current = ref(null);
+    const activeThumb = ref(1);
+
+    const form = reactive({
+      name: '机器人抓取-2026Q1',
+      projectId: M.projects[0].id,
+      templateId: M.templates[0].id,
+      splitStrategy: 'scene',
+      desc: '双指灵巧手桌面抓取，含侧向相机与 32 线激光雷达',
+      ossPath: ''
+    });
+
+    const files = ref([]);
+    const episodes = ref(M.manifestEpisodes);
+    const warnings = ref(M.warnings);
+    const selectedRows = ref([]);
+
+    /* ------------------------------------------------------- 派生数据 */
+    const projects = M.projects;
+    const templates = M.templates;
+
+    const projectName = computed(() => (projects.find(p => p.id === form.projectId) || {}).name || '-');
+    const templateName = computed(() => {
+      const t = templates.find(t => t.id === form.templateId);
+      return t ? `${t.name} ${t.current}` : '-';
+    });
+
+    const filteredEpisodes = computed(() => {
+      const kw = filterText.value.trim().toLowerCase();
+      return episodes.value.filter(e => {
+        const okKw = !kw || e.id.toLowerCase().includes(kw) || e.scene.toLowerCase().includes(kw);
+        const okChk = !filterCheck.value || e.check === filterCheck.value;
+        return okKw && okChk;
+      });
+    });
+
+    const summary = computed(() => {
+      const list = episodes.value;
+      const frames = list.reduce((s, e) => s + e.frames, 0);
+      const pcFrames = list.reduce((s, e) => s + Math.round(e.frames / 3), 0);
+      const durSec = list.reduce((s, e) => s + e.duration, 0);
+      const scenes = new Set(list.map(e => e.scene));
+      return {
+        episodes: list.length,
+        channels: 4,
+        frames,
+        duration: M.utils.fmtDur(durSec),
+        pcFrames,
+        scenes: scenes.size
+      };
+    });
+
+    /* 切分预览：按 scene_id 分组，未勾选的 Episode 计入「未分配」 */
+    const split = computed(() => {
+      const chosen = selectedRows.value.length
+        ? selectedRows.value
+        : episodes.value.filter(e => e.selected);
+      const chosenIds = new Set(chosen.map(e => e.id));
+
+      const groups = {};
+      chosen.forEach(e => {
+        if (!groups[e.scene]) groups[e.scene] = [];
+        groups[e.scene].push(e);
+      });
+      const sceneIds = Object.keys(groups).sort();
+      const total = chosen.length;
+      const ratio = { train: 0.75, val: 0.125, test: 0.125 };
+      const bucket = { train: { ep: 0, scene: 0 }, val: { ep: 0, scene: 0 }, test: { ep: 0, scene: 0 }, none: { ep: 0, scene: 0 } };
+
+      let acc = 0;
+      const target = total * ratio.train, target2 = total * (ratio.train + ratio.val);
+      sceneIds.forEach(sid => {
+        const g = groups[sid];
+        let k;
+        if (acc < target) k = 'train';
+        else if (acc < target2) k = 'val';
+        else k = 'test';
+        acc += g.length;
+        bucket[k].ep += g.length;
+        bucket[k].scene += 1;
+      });
+
+      // 未勾选（含被排除的 Episode）
+      const excluded = episodes.value.filter(e => !chosenIds.has(e.id));
+      bucket.none.ep = excluded.length;
+      bucket.none.scene = new Set(excluded.map(e => e.scene)).size;
+      return bucket;
+    });
+
+    const drawerTitle = computed(() => current.value ? `${current.value.id} · ${current.value.scene}` : '');
+
+    const canNext1 = computed(() => {
+      if (!form.name.trim()) return false;
+      if (source === 'oss') return !!form.ossPath && ossChecked.value;
+      return files.value.length > 0 && files.value.every(f => f.status === 'done');
+    });
+
+    /* ------------------------------------------------------ 步骤控制 */
+    function stepClass(n) {
+      if (step.value === n) return 'is-active';
+      if (step.value > n) return 'is-done';
+      return '';
+    }
+
+    function goBack() { ElMessage.info('原型示意：返回数据集列表'); }
+    function checkOssPath() {
+      ossChecked.value = true;
+      ElMessage.success('已在 RustFS 中找到 manifest.json（v1.2）');
+    }
+    function rerunParse() { ElMessage.info('原型示意：重新解析 manifest'); }
+    function useDefaultCalib() {
+      ElMessage.success('已沿用数据集默认标定，警告已消除');
+      if (current.value) {
+        current.value.calib.missing = false;
+        current.value.calibOk = true;
+        current.value.check = 'ok';
+        current.value.calib = '完整';
+        episodes.value = episodes.value.map(e => e.id === current.value.id
+          ? { ...e, calibOk: true, check: 'ok', calib: '完整', calibration: { ...e.calibration, missing: false } }
+          : e);
+        current.value = episodes.value.find(e => e.id === current.value.id);
+        warnings.value = warnings.value.filter(w => w.ep !== current.value.id);
+      }
+    }
+    function fixWarning(w) {
+      ElMessage.info(`定位到 ${w.ep}，可在预览抽屉中就地修复标定`);
+      const ep = episodes.value.find(e => e.id === w.ep);
+      if (ep) { current.value = ep; drawerVisible.value = true; }
+    }
+
+    /* ------------------------------------------------- 文件选择 / 上传 */
+    function pickFile() {
+      // 原型：以固定样例文件代替真实文件选择器
+      if (!files.value.length) {
+        addSampleFile();
+      }
+    }
+
+    function addSampleFile() {
+      const size = 1.8 * 1024 * 1024 * 1024;
+      const chunks = Math.ceil(size / (8 * 1024 * 1024));
+      files.value.push({
+        name: 'robot-q1-episodes.zip',
+        size,
+        chunks,
+        chunkDone: 0,
+        pct: 0,
+        speed: 0,
+        elapsed: '0s',
+        eta: '--',
+        status: 'uploading',
+        startedAt: Date.now()
+      });
+      uploading.value = true;
+    }
+
+    function onDrop(e) {
+      dragOver.value = false;
+      const dropped = e.dataTransfer.files;
+      if (!dropped || !dropped.length) { addSampleFile(); return; }
+      for (const df of dropped) {
+        const size = df.size || 1.8 * 1024 * 1024 * 1024;
+        const chunks = Math.max(1, Math.ceil(size / (8 * 1024 * 1024)));
+        files.value.push({
+          name: df.name,
+          size,
+          chunks,
+          chunkDone: 0,
+          pct: 0,
+          speed: 0,
+          elapsed: '0s',
+          eta: '--',
+          status: 'uploading',
+          startedAt: Date.now()
+        });
+      }
+      uploading.value = true;
+    }
+
+    function removeFile(f) {
+      files.value = files.value.filter(x => x !== f);
+      if (!files.value.length) uploading.value = false;
+    }
+
+    function pauseFile(f) { f.status = 'paused'; }
+    function resumeFile(f) { f.status = 'uploading'; f.startedAt = Date.now() - (f.elapsedMs || 0); }
+    function pauseAll() { files.value.forEach(f => { if (f.status === 'uploading') f.status = 'paused'; }); }
+    function resumeAll() { files.value.forEach(f => { if (f.status === 'paused') resumeFile(f); }); }
+
+    /* 上传进度定时器：模拟 XHR onprogress 自报 */
+    let timer = null;
+    function tick() {
+      let anyUploading = false;
+      files.value.forEach(f => {
+        if (f.status !== 'uploading') return;
+        anyUploading = true;
+        const stepPct = 1.4 + Math.random() * 2.2;
+        f.pct = Math.min(100, +(f.pct + stepPct).toFixed(1));
+        f.chunkDone = Math.min(f.chunks, Math.ceil(f.pct / 100 * f.chunks));
+        f.speed = (16 + Math.random() * 6).toFixed(1);
+        f.elapsedMs = Date.now() - f.startedAt;
+        f.elapsed = M.utils.fmtDur(Math.floor(f.elapsedMs / 1000));
+        const remainSec = f.elapsedMs / 1000 * (100 - f.pct) / Math.max(f.pct, 1);
+        f.eta = M.utils.fmtDur(Math.max(0, Math.round(remainSec)));
+        if (f.pct >= 100) {
+          f.pct = 100;
+          f.status = 'done';
+          f.chunkDone = f.chunks;
+          f.eta = '0s';
+        }
+      });
+      if (!anyUploading && files.value.length && files.value.every(f => f.status === 'done')) {
+        uploading.value = false;
+        ElMessage.success('全部文件上传完成，ETag 与 size 校验通过');
+      }
+    }
+    onMounted(() => {
+      timer = setInterval(tick, 700);
+      // 预勾选 manifest 中默认选中的 Episode
+      setTimeout(() => {
+        const t = epTable.value;
+        if (!t) return;
+        episodes.value.filter(e => e.selected).forEach(r => t.toggleRowSelection(r, true));
+      }, 60);
+    });
+    onUnmounted(() => { if (timer) clearInterval(timer); });
+
+    /* --------------------------------------------------- 表格与选择 */
+    const epTable = ref(null);
+    function onSelectChange(rows) { selectedRows.value = rows; }
+    function selectAll() {
+      const t = epTable.value;
+      if (!t) return;
+      t.clearSelection();
+      filteredEpisodes.value.forEach(r => t.toggleRowSelection(r, true));
+    }
+    function selectNone() {
+      const t = epTable.value;
+      if (t) t.clearSelection();
+      selectedRows.value = [];
+    }
+
+    /* ---------------------------------------------------- 预览抽屉 */
+    function openPreview(row) {
+      current.value = row;
+      activeThumb.value = 1;
+      drawerVisible.value = true;
+    }
+    function chIcon(type) {
+      return { '相机': '📷', '点云': '📡', 'IMU': '📈', '雷达': '📊' }[type] || '📄';
+    }
+
+    /* --------------------------------------------------------- 流转 */
+    function toStep2() {
+      if (!canNext1.value) {
+        ElMessage.warning(source === 'oss' ? '请先填写并校验对象存储路径' : '请先上传并校验文件');
+        return;
+      }
+      step.value = 2;
+      if (!selectedRows.value.length) {
+        selectedRows.value = episodes.value.filter(e => e.selected);
+      }
+    }
+    function toStep3() { step.value = 3; }
+
+    function submit() {
+      submitting.value = true;
+      setTimeout(() => {
+        submitting.value = false;
+        ElMessage.success('已提交解析任务 IMP-015（异步），可在「导入任务」中查看阶段进度');
+        step.value = 3;
+      }, 900);
+    }
+
+    return {
+      M, step, source, dragOver, openPanels, ossChecked, uploading, submitting,
+      filterText, filterCheck, showAllChecks, drawerVisible, current, activeThumb,
+      form, files, episodes, warnings, selectedRows,
+      projects, templates, projectName, templateName,
+      filteredEpisodes, summary, split, drawerTitle, canNext1,
+      stepClass, goBack, checkOssPath, rerunParse, useDefaultCalib, fixWarning,
+      pickFile, addSampleFile, onDrop, removeFile, pauseFile, resumeFile, pauseAll, resumeAll,
+      onSelectChange, selectAll, selectNone, openPreview, chIcon, epTable,
+      toStep2, toStep3, submit
+    };
+  }
+});
+
+app.use(ElementPlus, { locale: ElementPlusLocaleZhCn });
+app.mount('#app');
+</script>
+</body>
+</html>
