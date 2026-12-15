@@ -29,8 +29,8 @@ public class JwtProperties {
     /** 刷新令牌 Cookie 名称 */
     private String refreshCookieName = "kab_refresh_token";
 
-    /** 刷新令牌 Cookie 路径（仅认证相关接口） */
-    private String refreshCookiePath = "/api/v1/auth";
+    /** 刷新令牌 Cookie 路径（所有 API 接口均需携带以便静默刷新） */
+    private String refreshCookiePath = "/api/v1/";
 
     /** 刷新令牌 Cookie 是否加 Secure（生产 HTTPS 必须为 true） */
     private boolean refreshCookieSecure = false;
