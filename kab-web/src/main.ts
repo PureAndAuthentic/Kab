@@ -40,6 +40,8 @@ await authStore.initAuth()
 // 同步项目列表到 projectStore（避免路由守卫中项目列表为空导致重定向）
 const projectStore = useProjectStore()
 projectStore.syncFromAuthStore()
+// 恢复上次选择的项目上下文（从 localStorage 读取 kab_last_project，仅设置 currentProjectId，不调用 API）
+projectStore.restoreLastProjectFromStorage()
 
 app.use(router)
 app.use(ElementPlus, {

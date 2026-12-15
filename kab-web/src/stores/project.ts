@@ -37,6 +37,17 @@ export const useProjectStore = defineStore('project', () => {
     }
   }
 
+  /** 从 localStorage 恢复上次选择的项目（仅设置 currentProjectId，不调用 API） */
+  function restoreLastProjectFromStorage(): boolean {
+    const stored = localStorage.getItem('kab_last_project')
+    if (stored) {
+      const projectId = Number(stored)
+      currentProjectId.value = projectId
+      return true
+    }
+    return false
+  }
+
   async function tryRestoreLastProject(): Promise<boolean> {
     const stored = localStorage.getItem('kab_last_project')
     if (stored) {
@@ -99,6 +110,7 @@ export const useProjectStore = defineStore('project', () => {
     initProject,
     fetchProjects,
     tryRestoreLastProject,
+    restoreLastProjectFromStorage,
     switchProject,
     clearProject,
     can,

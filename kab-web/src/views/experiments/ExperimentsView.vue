@@ -2,6 +2,8 @@
 import { ref, reactive, onMounted, computed, watch } from 'vue'
 import { useCursorStore } from '@/stores/cursor'
 import { useRoute, useRouter } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
+import { useProjectStore } from '@/stores/project'
 import { ElMessage } from 'element-plus'
 import { Plus, Search, DArrowRight, Refresh, StarFilled } from '@element-plus/icons-vue'
 import {
@@ -19,6 +21,8 @@ type ExperimentMatrixVO = components['schemas']['ExperimentMatrixVO']
 const route = useRoute()
 const router = useRouter()
 const cursorStore = useCursorStore()
+const authStore = useAuthStore()
+const projectStore = useProjectStore()
 const CURSOR_KEY = 'experiments'
 
 // URL query 中的 matrix 参数表示要展示的矩阵分组
@@ -107,6 +111,24 @@ async function fetchVersionOptions() {
 }
 
 async function fetchExperiments(append = false) {
+  // 确保项目上下文已设置（后端需要 JWT 中的 projectId）
+  if (!projectStore.currentProjectId) {
+    if (authStore.projects.length > 0) {
+      try {
+        await projectStore.switchProject(authStore.projects[0].id)
+      } catch (e) {
+        ElMessage.error('项目上下文初始化失败，请重新选择项目')
+        console.error(e)
+        loading.value = false
+        return
+      }
+    } else {
+      ElMessage.warning('请先在项目管理中选择或创建项目')
+      loading.value = false
+      return
+    }
+  }
+
   loading.value = true
   try {
     const res = await listExperiments({ ablationGroup: searchQuery.value || undefined, limit: 20 })
@@ -163,16 +185,43 @@ async function handleCreateMatrix() {
     return
   }
 
+  // 确保项目上下文已设置（后端需要 JWT 中的 projectId）
+  if (!projectStore.currentProjectId) {
+    // 尝试从 authStore 获取项目列表并自动选择第一个
+    if (authStore.projects.length > 0) {
+      try {
+        await projectStore.switchProject(authStore.projects[0].id)
+      } catch (e) {
+        ElMessage.error('项目上下文初始化失败，请重新选择项目')
+        console.error(e)
+        return
+      }
+    } else {
+      ElMessage.warning('请先在项目管理中选择或创建项目')
+      router.push({ name: 'Projects' })
+      return
+    }
+  }
+
   creating.value = true
+  // 添加超时保护，防止请求无限挂起
+  const timeoutMs = 25000
+  const timeoutPromise = new Promise<never>((_, reject) =>
+    setTimeout(() => reject(new Error('请求超时，请检查网络或稍后重试')), timeoutMs),
+  )
+
   try {
-    const res = await createExperiments({
-      ablationGroup: matrixForm.ablationGroup,
-      datasetVersionIds: matrixForm.datasetVersionIds,
-      modelVersionIds: matrixForm.modelVersionIds,
-      promptVersionIds: matrixForm.promptVersionIds.length > 0 ? matrixForm.promptVersionIds : undefined,
-      sampleSize: matrixForm.sampleSize,
-      configSnapshot: matrixForm.configSnapshot,
-    })
+    const res = await Promise.race([
+      createExperiments({
+        ablationGroup: matrixForm.ablationGroup,
+        datasetVersionIds: matrixForm.datasetVersionIds,
+        modelVersionIds: matrixForm.modelVersionIds,
+        promptVersionIds: matrixForm.promptVersionIds.length > 0 ? matrixForm.promptVersionIds : undefined,
+        sampleSize: matrixForm.sampleSize,
+        configSnapshot: matrixForm.configSnapshot,
+      }),
+      timeoutPromise,
+    ])
     ElMessage.success(`实验矩阵创建成功，共生成 ${res.experimentCount} 个实验`)
     createDialogVisible.value = false
     // 重置表单
@@ -186,9 +235,21 @@ async function handleCreateMatrix() {
     })
     // 跳转到矩阵对比页
     router.push({ name: 'Experiments', query: { matrix: res.group } })
-  } catch (error) {
-    ElMessage.error('创建失败')
-    console.error(error)
+  } catch (error: unknown) {
+    const err = error as { code?: number; message?: string }
+    // 区分超时错误和业务错误
+    if (err.message?.includes('超时')) {
+      ElMessage.error(err.message)
+    } else if (err.code === 10002 || err.message?.includes('项目上下文') || err.message?.includes('未绑定项目')) {
+      ElMessage.error('项目上下文缺失，请重新选择项目')
+      // 尝试恢复项目上下文
+      try {
+        await projectStore.tryRestoreLastProject()
+      } catch {}
+    } else {
+      ElMessage.error(err.message || '创建失败，请稍后重试')
+    }
+    console.error('创建实验矩阵失败:', error)
   } finally {
     creating.value = false
   }
@@ -228,7 +289,8 @@ function getStatusLabel(status: string) {
   return map[status] || status
 }
 
-function formatMetrics(metrics: Record<string, number>) {
+function formatMetrics(metrics: Record<string, number> | null | undefined) {
+  if (!metrics) return '-'
   return Object.entries(metrics).map(([k, v]) => `${k}: ${v}`).join(' | ') || '-'
 }
 
@@ -239,6 +301,8 @@ watch(() => route.query.matrix, (val) => {
     fetchMatrix()
   } else {
     matrixData.value = null
+    // 返回列表视图时重新加载实验列表
+    fetchExperiments()
   }
 }, { immediate: true })
 
